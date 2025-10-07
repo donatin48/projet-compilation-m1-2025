@@ -37,16 +37,15 @@ rule token = parse
   (** Layout *)
   | newline         { next_line_and token lexbuf }
   | blank+          { token lexbuf               }
+  | "##"            { next_line_and token lexbuf }
 
   (** Keywords *)
-  | alpha alpha_num* as var_id {  }
-  | alpha_maj alpha_num* as constr_id {  }
-  | alpha alpha_num* as label_id {  }
-  | alpha alpha_num* as type_con {  }
-  | '`' alpha alpha_num* as type_variable {  }
-  | decimal | "0x" hex+ | "0b" bin+ | "0o" oct+ as int_lit {  }
-  | ''' atom ''' as char {  }
-  | "\"" ((atom | ''' | "\"")   -"\"" )* "\"" as string {  }
+  | alpha alpha_num* as var_id {  }                               (*variable, type ou label*)
+  | alpha_maj alpha_num* as constr_id {  }                        (*constructeur *)
+  | '`' alpha alpha_num* as type_variable {  }                    (*variable quote *)
+  | decimal | "0x" hex+ | "0b" bin+ | "0o" oct+ as int_lit { INT(int_lit) }   (*nombre décimal/binaire ou octal*)
+  | ''' atom ''' as char { CHAR(char) }                                     (*char entre ' ' *)
+  | "\"" ((atom | ''' | "\"")   -"\"" )* "\"" as string { STRING(string) }      (*string*)
   | atom as a {  }
 
   | eof             { EOF       }
