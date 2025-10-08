@@ -6,11 +6,33 @@
 
 %}
 
-%token EOF
-
+%token VAL
+%token PLUS MINUS STAR SLASH
+%token FUN WHILE
+%token LTE LT GT GTE EQUAL EQ REF_EQ EXCLAMATION
+%token IF THEN ELSE (*FI*) 
+%token AND OR EXTERN IN PIPE SOLO_AND
+%token LBRACKET RBRACKET COMMA BACKSLASH RARROW UNDERSCORE (*UNIT *)
+%token LBRACE RBRACE COLON
+%token CHEVRON_INF CHEVRON_SUP DOT
 %token<string> STRING
 %token<char> CHAR
+%token LPAREN RPAREN
+%token SEMICOLON EOF
 %token<Int64.t> INT
+%token<string> ID CONSTR_ID TYPE_ID
+
+
+%right SEMICOLON
+%nonassoc FUN AND ELSE
+%nonassoc DEQUAL
+%nonassoc DRARROW
+%left LOR
+%left LAND
+%nonassoc LTE LT GT GTE EQ
+%left INFIXID
+%left PLUS MINUS
+%left STAR SLASH
 
 
 %start<HopixAST.t> program
