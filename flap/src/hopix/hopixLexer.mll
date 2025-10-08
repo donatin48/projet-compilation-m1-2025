@@ -41,13 +41,63 @@ rule token = parse
   | "(*"            { comment 1 }
 
   (** Keywords *)
-  | alpha alpha_num* as var_id {  }                               (*variable, type ou label*)
-  | alpha_maj alpha_num* as constr_id {  }                        (*constructeur *)
-  | '`' alpha alpha_num* as type_variable {  }                    (*variable quote *)
+  | "val"           { VAL  }
+  | "if"            { IF }
+  | "fi"            { FI }
+  | "while"         { WHILE }
+  | "then"          { THEN }
+  | "else"          { ELSE }
+  | "and"           { AND }
+  | "or"            { OR }
+  | "fun"           { FUN }
+  | "match"         { MATCH }
+  | "do"            { DO }
+  | "until"         { UNTIL }
+  | "from"          { FROM }
+  | "ref"           { REF }
+  | "in"            { IN }
+  | ";"             { SEMICOLON }
+  | "{"             { LBRACE }
+  | "}"             { RBRACE }
+  | "["             { LBRACKET }
+  | "]"             { RBRACKET }
+  | "("             { LPAREN }
+  | ")"             { RPAREN }
+  | "_"             { UNDERSCORE }
+
+  (* unops *)
+  | "!"             { EXCLAMATION }
+
+  (* binops  *)
+  | "+"             { PLUS }
+  | "-"             { MINUS }
+  | "*"             { STAR }
+  | "/"             { SLASH }
+  | "=?"            { EQ }
+  | "="             { EQUAL }
+  | "&&"            { AND }
+  | "&"             { SOLO_AND }
+  | "||"            { OR }
+  | "|"             { PIPE }
+  | "<=?"           { LTE }
+  | ">=?"           { GTE }
+  | "<?"            { LT }
+  | ">?"            { GT }
+  | ":="            { REF_EQ }
+  | "->"            { RARROW }
+  | "<"             { CHEVRON_INF }
+  | ">"             { CHEVRON_SUP }
+  | ":"             { COLON }
+  | "."             { DOT }
+  | ","             { COMMA }
+
+
+  | alpha alpha_num* as var_id { ID(string(var_id)) }                               (*variable, type ou label*)
+  | alpha_maj alpha_num* as constr_id { CONSTR_ID(constr_id) }                        (*constructeur *)
+  | '`' alpha alpha_num* as type_variable { TYPE_ID(type_variable) }                    (*variable quote *)
   | decimal | "0x" hex+ | "0b" bin+ | "0o" oct+ as int_lit { INT(int_lit) }   (*nombre décimal/binaire ou octal*)
   | ''' atom ''' as char { CHAR(char) }                                     (*char entre ' ' *)
-  | "\"" ((atom | ''' | "\"")   -"\"" )* "\"" as string { STRING(string) }      (*string*)
-  | atom as a {  }
+  | "\"" ((atom | ''' | "\"")  "\"" )* "\"" as string { STRING(string) }      (*string*)
 
   | eof             { EOF       }
 
