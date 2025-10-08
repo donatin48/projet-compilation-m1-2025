@@ -37,7 +37,8 @@ rule token = parse
   (** Layout *)
   | newline         { next_line_and token lexbuf }
   | blank+          { token lexbuf               }
-  | "##"            { next_line_and token lexbuf }
+  | "##"            { commentline lexbuf }
+  | "(*"            { comment 1 }
 
   (** Keywords *)
   | alpha alpha_num* as var_id {  }                               (*variable, type ou label*)
@@ -52,4 +53,29 @@ rule token = parse
 
   (** Lexing error. *)
   | _               { error lexbuf "unexpected character." }
+
+and comment level = parse
+  | "*}" {
+    if level = 1 then
+      token lexbuf
+    else
+      comment (pred level) lexbuf
+  }
+  | "{*" {
+    comment (succ level) lexbuf
+  }
+  | eof {
+    error lexbuf "unterminated comment."
+  }
+  | newline {
+    next_line_and (comment level) lexbuf
+  }
+  | _ {
+    comment level lexbuf
+  }
+
+and commentline = parse
+  | newline { next_line_and token lexbuf }
+  | eof { EOF }
+  | _ { commentline lexbuf }
 
