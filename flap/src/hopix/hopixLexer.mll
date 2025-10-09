@@ -64,6 +64,7 @@ rule token = parse
   | "("             { LPAREN }
   | ")"             { RPAREN }
   | "_"             { UNDERSCORE }
+  | "\\"             { BACKSLASH }
 
   (* unops *)
   | "!"             { EXCLAMATION }
