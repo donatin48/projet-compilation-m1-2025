@@ -38,12 +38,12 @@ rule token = parse
   | newline         { next_line_and token lexbuf }
   | blank+          { token lexbuf               }
   | "##"            { commentline lexbuf }
-  | "(*"            { comment 1 }
+  (* | "(*"            { comment 1 } *)
 
   (** Keywords *)
   | "val"           { VAL  }
   | "if"            { IF }
-  | "fi"            { FI }
+  (* | "fi"            { FI } *)
   | "while"         { WHILE }
   | "then"          { THEN }
   | "else"          { ELSE }
@@ -56,6 +56,7 @@ rule token = parse
   | "from"          { FROM }
   | "ref"           { REF }
   | "in"            { IN }
+  | "for"           { FOR }
   | ";"             { SEMICOLON }
   | "{"             { LBRACE }
   | "}"             { RBRACE }
@@ -93,11 +94,11 @@ rule token = parse
   | ","             { COMMA }
 
 
-  | alpha alpha_num* as var_id { ID(string(var_id)) }                               (*variable, type ou label*)
+  | alpha alpha_num* as var_id { ID(var_id) }                               (*variable, type ou label*)
   | alpha_maj alpha_num* as constr_id { CONSTR_ID(constr_id) }                        (*constructeur *)
   | '`' alpha alpha_num* as type_variable { TYPE_ID(type_variable) }                    (*variable quote *)
-  | decimal | "0x" hex+ | "0b" bin+ | "0o" oct+ as int_lit { INT(int_lit) }   (*nombre décimal/binaire ou octal*)
-  | ''' atom ''' as char { CHAR(char) }                                     (*char entre ' ' *)
+  | decimal | "0x" hex+ | "0b" bin+ | "0o" oct+ as int_lit { INT(Int64.of_string(int_lit) )  }   (*nombre décimal/binaire ou octal*)
+  | ''' atom ''' as char { CHAR(char.[0] ) }                                     (*char entre ' ' *)
   | "\"" ((atom | ''' | "\"")  "\"" )* "\"" as string { STRING(string) }      (*string*)
 
   | eof             { EOF       }
