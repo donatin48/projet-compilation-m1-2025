@@ -43,6 +43,8 @@ rule token = parse
 
   (** Keywords *)
   | "val"           { VAL  }
+  | "type"         { TYPE }
+  | "let"         { LET }
   | "if"            { IF }
   (* | "fi"            { FI } *)
   | "while"         { WHILE }

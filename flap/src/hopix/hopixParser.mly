@@ -20,6 +20,7 @@
 %token LPAREN RPAREN
 %token REF
 %token SEMICOLON EOF
+%token LET TYPE
 %token<Int64.t> INT
 %token<string> ID CONSTR_ID TYPE_ID
 
@@ -46,6 +47,33 @@ program: ds=definition EOF
 }
 
 definition:
+TYPE type_con=TYPE_ID  {
+  []
+}
+| EXTERN var_id=ID {
+  []
+}
+| def=vdefinition{
+  def
+}
+
+vdefinition:
+LET var_id=ID (*[ : type_scheme ]*) EQ expr=expression {
+  []
+}
+| FUN body=fundef  (*body_list=option(fundef)   pas fini *) {
+  []
+}
+
+
+
+fundef:
+{
+  []
+}
+
+
+expression:
 {
   []
 }
