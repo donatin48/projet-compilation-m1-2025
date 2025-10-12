@@ -39,6 +39,7 @@ rule token = parse
   | blank+          { token lexbuf               }
   | "##"            { commentline lexbuf }
   | "(*"            { comment 1 lexbuf }
+  | "*)"            { error lexbuf "comment not started" }
 
   (** Keywords *)
   | "val"           { VAL  }
@@ -107,13 +108,15 @@ rule token = parse
   | _               { error lexbuf "unexpected character." }
 
 and comment level = parse
-  | "*}" {
+  | "*)" {
     if level = 1 then
+      (* Printf.printf "comment closed\n%!"; *)
       token lexbuf
     else
+      (* Printf.printf "comment nested\n%!"; *)
       comment (pred level) lexbuf
   }
-  | "{*" {
+  | "(*" {
     comment (succ level) lexbuf
   }
   | eof {
