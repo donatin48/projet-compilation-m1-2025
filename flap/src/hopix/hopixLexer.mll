@@ -38,7 +38,7 @@ rule token = parse
   | newline         { next_line_and token lexbuf }
   | blank+          { token lexbuf               }
   | "##"            { commentline lexbuf }
-  (* | "(*"            { comment 1 } *)
+  | "(*"            { comment 1 lexbuf }
 
   (** Keywords *)
   | "val"           { VAL  }
