@@ -61,10 +61,17 @@ vdefinition:
 LET var_id=ID (*[ : type_scheme ]*) EQ expr=expression {
   []
 }
-| FUN body=fundef  (*body_list=option(fundef)   pas fini *) {
+| FUN body=fundef  body_list=fundef_list {
   []
 }
 
+fundef_list:
+| AND body=fundef rest=fundef_list {
+  body :: rest
+}
+| {
+  []
+}
 
 
 fundef:
