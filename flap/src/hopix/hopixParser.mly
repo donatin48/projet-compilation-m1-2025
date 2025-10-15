@@ -130,8 +130,14 @@ expression:
 | e1=located(expression) SEMICOLON e2=located(expression){
   Sequence(e1::e2) 
 }
+| vd=vdefinition SEMICOLON e1=expression{
+  Define(vd,e1)
+}
 | BACKSLASH p=located(pattern) RARROW e=located(expression){
   Fun(FunctionDefinition(p,e))
+}
+| e1=expression e2=expression{
+  Apply(e1,e2) 
 }
 
 
@@ -148,8 +154,7 @@ very_simple_expression:
   e
 }
 | LPAREN e=located(expression) COLON t=located(type_) RPAREN {
-
-TypeAnnotation(e,t)
+  TypeAnnotation(e,t)
 }
 | l=literal{
   l
