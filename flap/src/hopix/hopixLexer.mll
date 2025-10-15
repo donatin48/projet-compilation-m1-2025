@@ -60,7 +60,6 @@ rule token = parse
   | "ref"           { REF }
   | "in"            { IN }
   | "for"           { FOR }
-  | ";"             { SEMICOLON }
   | "{"             { LBRACE }
   | "}"             { RBRACE }
   | "["             { LBRACKET }
@@ -80,9 +79,9 @@ rule token = parse
   | "/"             { SLASH }
   | "=?"            { EQ }
   | "="             { EQUAL }
-  | "&&"            { AND }
+  | "&&"            { LAND }
   | "&"             { SOLO_AND }
-  | "||"            { OR }
+  | "||"            { LOR }
   | "|"             { PIPE }
   | "<=?"           { LTE }
   | ">=?"           { GTE }
@@ -95,6 +94,7 @@ rule token = parse
   | ":"             { COLON }
   | "."             { DOT }
   | ","             { COMMA }
+  | ";"             { SEMICOLON }
 
 
   | alpha alpha_num* as var_id { ID(var_id) }                               (*variable, type ou label*)
