@@ -41,9 +41,9 @@
 
 %%
 
-program: ds=definition EOF
+program: ds=list(located(definition)) EOF
 {
-  ds
+   ds
 }
 
 definition:
@@ -57,8 +57,13 @@ TYPE type_con=TYPE_ID  {
   def
 }
 
+tdefinition:
+{
+  []
+}
+
 vdefinition:
-LET var_id=ID (*[ : type_scheme ]*) EQ expr=expression {
+LET var_id=ID t= option(type_scheme)  EQ expr=expression {
   []
 }
 | FUN body=fundef  body_list=fundef_list {
@@ -79,8 +84,46 @@ fundef:
   []
 }
 
+type_:
+{
+  []
+}
+
+type_scheme:
+{
+  []
+}
+
 
 expression:
+{
+  []
+}
+
+binop:
+| PLUS    { }
+| MINUS   { }
+| STAR    { }
+| SLASH   { }
+| AND     { }
+| OR      { }
+| EQ      { }
+| LTE     { }
+| GTE     { }
+| LT      { }
+| GT      { } 
+
+branches:
+{
+  []
+}
+
+branch:
+{
+  []
+}
+
+pattern:
 {
   []
 }
