@@ -184,7 +184,7 @@ expression:
   Case(e1,e2)
 }
 | DO LBRACE e1=located(expression) RBRACE UNTIL LPAREN e2=located(expression) RPAREN {
-  Sequence([e1; Position.with_poss $startpos $endpos (While(e1,e2))])
+  Sequence([e1; Position.with_poss $startpos $endpos (While(e2,e1))])
 }
 | FOR id=located(identifier) FROM LPAREN e1=located(expression) RPAREN TO LPAREN e2=located(expression)
     RPAREN LBRACE e3=located(expression) RBRACE {
