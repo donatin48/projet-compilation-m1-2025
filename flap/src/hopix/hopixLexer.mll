@@ -100,11 +100,14 @@ rule token = parse
 
 
   | alpha alpha_num* as var_id { ID(var_id) }                               (*variable, type ou label*)
-  | alpha_maj alpha_num* as constr_id { CONSTR_ID(constr_id) }                        (*constructeur *)
-  | '`' alpha alpha_num* as type_variable { TYPE_ID(type_variable) }                    (*variable quote *)
-  | decimal | "0x" hex+ | "0b" bin+ | "0o" oct+ as int_lit { INT(Int64.of_string(int_lit) )  }   (*nombre décimal/binaire ou octal*)
-  | ''' atom ''' as char { CHAR(char.[0] ) }                                     (*char entre ' ' *)
-  | "\"" ((atom | ''' | "\"")  "\"" )* "\"" as string { STRING(string) }      (*string*)
+  | alpha_maj alpha_num* as constr_id { CONSTR_ID(constr_id) }              (*constructeur *)
+  | '`' alpha alpha_num* as type_variable { TYPE_ID(type_variable) }        (*variable quote *)
+  | decimal | "0x" hex+ | "0b" bin+ | "0o" oct+ as int_lit {
+    try INT(Int64.of_string(int_lit)) with
+      _ -> error lexbuf "Integer literal too large."
+    }  
+  | ''' atom ''' as char { CHAR(char.[0] ) }                                 (*char entre ' ' *)
+  | "\"" ((atom | ''' | "\"")  "\"" )* "\"" as string { STRING(string) }     (*string*)
 
   | eof             { EOF       }
 
