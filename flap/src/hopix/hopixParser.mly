@@ -199,9 +199,28 @@ expression:
 | BACKSLASH p=located(pattern) RARROW e=located(expression){
   Fun(FunctionDefinition(p,e))
 }
-| e1=expression e2=expression{
-  Apply(e1,e2) 
+| e=located(expression) DOT label_id=located(label) ty_seq=option(angle_ty_sequence_opt) {
+  Field(e, label_id, ty_seq)
 }
+| e1=located(expression) e2=located(expression){
+  Apply(e1,e2)
+}
+| var_id=located(ID) types=option(angle_ty_sequence_opt) {
+  Variable(var_id, types)
+}
+| IF LPAREN e1=located(expression) RPAREN THEN LBRACE e2=located(expression) RBRACE ELSE LBRACE e3=located(expression) RBRACE {
+  IfThenElse(e1,e2,e3)
+}
+| IF LPAREN e1=located(expression) RPAREN THEN LBRACE e2=located(expression) RBRACE {
+  IfThenElse(e1,e2,Position.unknown_pos (Tuple []))
+}
+| constr_id=located(constructor) ty_seq=option(angle_ty_sequence_opt) expr_seq=paren_expression_sequence {
+  Tagged(constr_id, ty_seq, expr_seq)
+}
+| LPAREN expr=located(expression) RPAREN {
+  expr
+}
+
 
 
 simple_expression:
@@ -216,8 +235,14 @@ very_simple_expression:
 | LPAREN e=expression RPAREN {
   e
 }
+| LPAREN e1=located(expression) COMMA e2=located(expression) rest=tuple_rest RPAREN {
+  Tuple (e1 :: e2 :: rest)
+}
 | LPAREN e=located(expression) COLON t=located(ty) RPAREN {
   TypeAnnotation(e,t)
+}
+| LBRACE first_pair=pair_label_expression rest_pairs=record_rest RBRACE ty_seq=option(angle_ty_sequence_opt) {
+  Record (first_pair :: rest_pairs, ty_seq)
 }
 | l=literal{
   l
@@ -254,13 +279,43 @@ binop:
 | GT      {""} 
 
 branches:
-{
+| option(PIPE) first_branch=located(branch) rest_branches=branch_rest {
+  first_branch :: rest_branches
+}
+| {
   []
 }
 
+(* { | branch} *)
+branch_rest:
+| PIPE b=located(branch) rest=branch_rest {
+  b :: rest 
+}
+| { [] }
+
+(* { , expr } *)
+tuple_rest:
+| COMMA e=located(expression) rest=tuple_rest {
+  e :: rest
+}
+| { [] }
+
+(* { , label_id = expr } *)
+record_rest:
+| COMMA pair=pair_label_expression rest=record_rest {
+  pair :: rest
+}
+| { [] }
+
+(* label_id = expr *)
+pair_label_expression:
+| label_id=located(label) EQUAL expr=located(expression) {
+  (label_id, expr)
+}
+
 branch:
-{
-  []
+| pattern=located(pattern) RARROW expr=located(expression) {
+  Branch(pattern, expr)
 }
 
 pattern:
@@ -302,6 +357,13 @@ angle_ty_sequence_opt:
 paren_pattern_sequence:
 LPAREN p_seq=separated_nonempty_list(COMMA, located(pattern)) RPAREN {
   p_seq
+}
+| { [] }
+
+(* ( expr { , expr } ) *)
+paren_expression_sequence:
+LPAREN e_seq=separated_nonempty_list(COMMA, located(expression)) RPAREN {
+  e_seq
 }
 | { [] }
 
