@@ -340,7 +340,7 @@ var_id=located(identifier) {
 | p1=located(pattern) PIPE p2=located(pattern) rest=separated_list(PIPE, located(pattern)) { 
   POr (p1 :: p2 :: rest) 
 }
-| p1=located(pattern) SOLO_AND p2=located(pattern) rest=separated_list(PIPE, located(pattern)) { 
+| p1=located(pattern) SOLO_AND p2=located(pattern) rest=separated_list(SOLO_AND, located(pattern)) { 
   PAnd (p1 :: p2 :: rest) 
 }
 
