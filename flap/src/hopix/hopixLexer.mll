@@ -43,8 +43,8 @@ rule token = parse
 
   (** Keywords *)
   | "val"           { VAL  }
-  | "type"         { TYPE }
-  | "let"         { LET }
+  | "type"          { TYPE }
+  | "let"           { LET }
   | "if"            { IF }
   (* | "fi"            { FI } *)
   | "while"         { WHILE }
@@ -52,11 +52,13 @@ rule token = parse
   | "else"          { ELSE }
   | "and"           { AND }
   | "or"            { OR }
+  | "extern"        { EXTERN }
   | "fun"           { FUN }
   | "match"         { MATCH }
   | "do"            { DO }
   | "until"         { UNTIL }
   | "from"          { FROM }
+  | "to"            { TO }
   | "ref"           { REF }
   | "in"            { IN }
   | "for"           { FOR }
@@ -66,8 +68,8 @@ rule token = parse
   | "]"             { RBRACKET }
   | "("             { LPAREN }
   | ")"             { RPAREN }
-  | "_"             { UNDERSCORE }
-  | "\\"             { BACKSLASH }
+  | "_"             { WILDCARD }
+  | "\\"            { BACKSLASH }
 
   (* unops *)
   | "!"             { EXCLAMATION }
