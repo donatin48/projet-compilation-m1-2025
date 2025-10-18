@@ -51,7 +51,7 @@ rule token = parse
   | "then"          { THEN }
   | "else"          { ELSE }
   | "and"           { AND }
-  | "or"            { OR }
+  (* | "or"            { OR } *)
   | "extern"        { EXTERN }
   | "fun"           { FUN }
   | "match"         { MATCH }

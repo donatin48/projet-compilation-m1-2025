@@ -47,7 +47,7 @@ program: ds=list(located(definition)) EOF {
 
 definition:
 TYPE type_con=located(type_constructor) ty_var_seq=angle_type_var_sequence tdef=option(tdefinition_opt) {
-  DefineType (type_con, ty_var_seq, tdef)
+  DefineType (type_con, ty_var_seq, match tdef with Some t -> t | None -> Abstract)
 }
 | EXTERN var_id=located(identifier) COLON ty_sh=located(type_scheme) {
   DeclareExtern (var_id, ty_sh)
@@ -121,7 +121,7 @@ ty_sh=option(type_scheme_opt) var_id=located(identifier) p=located(pattern) EQUA
 }
 
 ty:
-type_con=located(type_constructor) ty_seq=angle_ty_sequence { 
+type_con=type_constructor ty_seq=angle_ty_sequence { 
   TyCon (type_con, ty_seq) 
 }
 | t1=located(ty) RARROW t2=located(ty) { 
@@ -162,11 +162,11 @@ expression:
 | se= simple_expression{
   se
 }
-| e1=located(expression) op=located(binop) e2=located(expression){
-  (*Apply(Apply(ID(op),e1),e1) *) 
-}
+// | e1=located(expression) op=located(binop) e2=located(expression){
+//   Apply(Apply(Position.with_poss op.position (Variable(op, None)), e1), e2)
+// }
 | e1=located(expression) e2=located(expression){
-  (* Apply((e1,e2)) *) 
+   Apply(e1,e2) 
 }
 | REF e=located(expression) {
   Ref(e)
@@ -180,21 +180,21 @@ expression:
 | WHILE LPAREN e1=located(expression) RPAREN LBRACE e2=located(expression) RBRACE {
   While(e1,e2)
 }
-| MATCH LPAREN e1=located(expression) RPAREN LBRACE e2=located(branch) RBRACE {
+| MATCH LPAREN e1=located(expression) RPAREN LBRACE e2=branches RBRACE {
   Case(e1,e2)
 }
-| DO LBRACE e1=located(expression) RBRACE LPAREN e2=located(expression) RPAREN {
-  Sequence( e1 :: While(e1,e2))
+| DO LBRACE e1=located(expression) RBRACE UNTIL LPAREN e2=located(expression) RPAREN {
+  Sequence([e1; Position.with_poss $startpos $endpos (While(e1,e2))])
 }
-| FOR id=identifier FROM LPAREN e1=located(expression) RPAREN TO LPAREN e2=located(expression)
+| FOR id=located(identifier) FROM LPAREN e1=located(expression) RPAREN TO LPAREN e2=located(expression)
     RPAREN LBRACE e3=located(expression) RBRACE {
       For(id,e1,e2,e3)
     }
 | e1=located(expression) SEMICOLON e2=located(expression){
-  Sequence(e1::e2) 
+  Sequence([e1;e2]) 
 }
-| vd=vdefinition SEMICOLON e1=expression{
-  Define(vd,e1)
+| vd=vdefinition SEMICOLON e1=located(expression){
+  Define(vd, e1)
 }
 | BACKSLASH p=located(pattern) RARROW e=located(expression){
   Fun(FunctionDefinition(p,e))
@@ -205,7 +205,7 @@ expression:
 | e1=located(expression) e2=located(expression){
   Apply(e1,e2)
 }
-| var_id=located(ID) types=option(angle_ty_sequence_opt) {
+| var_id=located(identifier) types=option(angle_ty_sequence_opt) {
   Variable(var_id, types)
 }
 | IF LPAREN e1=located(expression) RPAREN THEN LBRACE e2=located(expression) RBRACE ELSE LBRACE e3=located(expression) RBRACE {
@@ -217,7 +217,7 @@ expression:
 | constr_id=located(constructor) ty_seq=option(angle_ty_sequence_opt) expr_seq=paren_expression_sequence {
   Tagged(constr_id, ty_seq, expr_seq)
 }
-| LPAREN expr=located(expression) RPAREN {
+| LPAREN expr=expression RPAREN {
   expr
 }
 
@@ -244,8 +244,8 @@ very_simple_expression:
 | LBRACE first_pair=pair_label_expression rest_pairs=record_rest RBRACE ty_seq=option(angle_ty_sequence_opt) {
   Record (first_pair :: rest_pairs, ty_seq)
 }
-| l=literal{
-  l
+| LPAREN RPAREN {
+  Tuple([])
 }
 
 literal:
@@ -261,22 +261,19 @@ literal:
 | c=CHAR {
   LChar c
 }
-| LPAREN RPAREN{
-  Tuple([])
-}
 
 binop:
-| PLUS    {"+"}
-| MINUS   {"-"}
-| STAR    {"*"}
-| SLASH   {"/"}
-| LAND     {"&&"}
-| LOR      {"||"}
-| EQ      {""}
-| LTE     {""}
-| GTE     {""}
-| LT      {""}
-| GT      {""} 
+| PLUS      { Id "+" }
+| MINUS     { Id "-" }
+| STAR      { Id "*" }
+| SLASH     { Id "/" }
+| LAND      { Id "&&" }
+| LOR       { Id "||" }
+| EQ        { Id "=?" }
+| LTE       { Id "<=?" }
+| GTE       { Id ">=?" }
+| LT        { Id "<?" }
+| GT        { Id ">?" }
 
 branches:
 | option(PIPE) first_branch=located(branch) rest_branches=branch_rest {
