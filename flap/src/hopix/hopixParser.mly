@@ -190,7 +190,7 @@ expression:
   let partial_app = Position.with_poss $startpos(e1) $endpos(e1) (Apply(op_var, e1)) in
   Apply(partial_app, e2)
 }
-| e1=located(expression) e2=located(expression) {
+| e1=located(expression) e2=located(simple_expression) {
    Apply(e1,e2) 
 }
 | REF e=located(expression) {
@@ -227,21 +227,12 @@ expression:
 | e=located(expression) DOT label_id=located(label) ty_seq=option(angle_ty_sequence_opt) {
   Field(e, label_id, ty_seq)
 }
-| var_id=located(identifier) types=option(angle_ty_sequence_opt) {
-  Variable(var_id, types)
-}
 | IF LPAREN e1=located(expression) RPAREN THEN LBRACE e2=located(expression) RBRACE ELSE LBRACE e3=located(expression) RBRACE {
   IfThenElse(e1,e2,e3)
 }
 | IF LPAREN e1=located(expression) RPAREN THEN LBRACE e2=located(expression) RBRACE {
   IfThenElse(e1,e2,Position.unknown_pos (Tuple []))
 }
-| constr_id=located(constructor) ty_seq=option(angle_ty_sequence_opt) expr_seq=paren_expression_sequence {
-  Tagged(constr_id, ty_seq, expr_seq)
-}
-
-
-
 simple_expression:
 | vse=very_simple_expression{
   vse
@@ -265,6 +256,12 @@ very_simple_expression:
 }
 | LPAREN RPAREN {
   Tuple([])
+}
+| var_id=located(identifier) types=option(angle_ty_sequence_opt) {
+  Variable(var_id, types)
+}
+| constr_id=located(constructor) ty_seq=option(angle_ty_sequence_opt) expr_seq=paren_expression_sequence {
+  Tagged(constr_id, ty_seq, expr_seq)
 }
 
 literal:
