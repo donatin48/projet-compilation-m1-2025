@@ -30,7 +30,11 @@ let hex = ['0'-'9' 'a'-'f' 'A'-'F']
 let bin = ['0'-'1']
 let oct = ['0'-'7']
 
-let atom = "" (* todo *)
+let atom = 
+   '\\' ['0'-'2'] ['0'-'5'] ['0'-'5']                (* \000 ... \255 *)
+  | "\\0x" hex hex                                   (* \0x[0-9a-fA-F]² *)
+  | [' '-'~'] # [''']                                (* printable - ' *)
+  | "\\\\" | "\\'" | "\\n" | "\\t" | "\\b" | "\\r"   (*  \\ | \' | \n | \t | \b | \r *)
 
 
 rule token = parse
@@ -106,8 +110,8 @@ rule token = parse
     try INT(Int64.of_string(int_lit)) with
       _ -> error lexbuf "Integer literal too large."
     }  
-  | ''' atom ''' as char { CHAR(char.[0] ) }                                 (*char entre ' ' *)
-  | "\"" ((atom | ''' | "\"")  "\"" )* "\"" as string { STRING(string) }     (*string*)
+  | '\'' atom '\'' as char { CHAR(char.[1] ) }                              (*char entre ' ' *)
+  | "\"" (atom | ''' | "\\\"")* "\"" as string { STRING(string) }           (*string*)
 
   | eof             { EOF       }
 
