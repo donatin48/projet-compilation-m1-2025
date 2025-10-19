@@ -271,9 +271,6 @@ literal:
 | x=INT {
   LInt x
 }
-| MINUS x=INT {
-  LInt (Int64.neg x)
-}
 | s=STRING {
   LString s
 }
