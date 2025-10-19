@@ -24,17 +24,22 @@
 %token<Int64.t> INT
 %token<string> ID CONSTR_ID TYPE_ID
 
-
 %right SEMICOLON
-%nonassoc FUN AND ELSE
-%nonassoc DEQUAL
-%nonassoc RARROW
+%nonassoc LET FUN
+%nonassoc IF THEN ELSE
+%nonassoc MATCH WHILE FOR DO
+%right RARROW
+%nonassoc COLON
+%left PIPE
+%left SOLO_AND
 %left LOR
 %left LAND
-%nonassoc LTE LT GT GTE EQ
-%left INFIXID
+%nonassoc EQ LTE GTE LT GT
+%right REF_EQ
 %left PLUS MINUS
 %left STAR SLASH
+%nonassoc EXCLAMATION REF
+%left DOT
 
 
 %start<HopixAST.t> program
@@ -121,14 +126,13 @@ ty_sh=option(type_scheme_opt) var_id=located(identifier) p=located(pattern) EQUA
 }
 
 ty:
-type_con=type_constructor ty_seq=angle_ty_sequence { 
+| st=simple_ty { st }
+| tt=tuple_ty { tt }
+| at=arrow_ty { at }
+
+simple_ty:
+| type_con=type_constructor ty_seq=angle_ty_sequence { 
   TyCon (type_con, ty_seq) 
-}
-| t1=located(ty) RARROW t2=located(ty) { 
-  TyArrow (t1, t2) 
-}
-| t1=located(ty) STAR t2=located(ty) rest=separated_list(STAR, located(ty)) { 
-  TyTuple (t1 :: t2 :: rest) 
 }
 | type_var=type_variable { 
   TyVar (type_var) 
@@ -137,10 +141,29 @@ type_con=type_constructor ty_seq=angle_ty_sequence {
   t 
 }
 
+tuple_ty:
+| t1=located(simple_ty) STAR t2=located(simple_ty) rest=tuple_ty_rest {
+    TyTuple (t1 :: t2 :: rest)
+  }
+
+(*  type *type { * type } *)
+tuple_ty_rest:
+| STAR t=located(simple_ty) rest=tuple_ty_rest {
+  t :: rest
+}
+| { [] }
+
+arrow_ty:
+| t1=located(simple_ty) RARROW t2=located(ty) { 
+  TyArrow (t1, t2) 
+}
+| t1=located(tuple_ty) RARROW t2=located(ty) { 
+  TyArrow (t1, t2) 
+}
 
 (* < type { , type } > *)
 angle_ty_sequence:
-CHEVRON_INF ty_seq=separated_nonempty_list(COMMA, located(ty)) CHEVRON_SUP { 
+| CHEVRON_INF ty_seq=separated_nonempty_list(COMMA, located(ty)) CHEVRON_SUP { 
   ty_seq 
 }
 | { [] }
@@ -165,7 +188,7 @@ expression:
 // | e1=located(expression) op=located(binop) e2=located(expression){
 //   Apply(Apply(Position.with_poss op.position (Variable(op, None)), e1), e2)
 // }
-| e1=located(expression) e2=located(expression){
+| e1=located(expression) e2=located(expression) {
    Apply(e1,e2) 
 }
 | REF e=located(expression) {
@@ -202,9 +225,6 @@ expression:
 | e=located(expression) DOT label_id=located(label) ty_seq=option(angle_ty_sequence_opt) {
   Field(e, label_id, ty_seq)
 }
-| e1=located(expression) e2=located(expression){
-  Apply(e1,e2)
-}
 | var_id=located(identifier) types=option(angle_ty_sequence_opt) {
   Variable(var_id, types)
 }
@@ -216,9 +236,6 @@ expression:
 }
 | constr_id=located(constructor) ty_seq=option(angle_ty_sequence_opt) expr_seq=paren_expression_sequence {
   Tagged(constr_id, ty_seq, expr_seq)
-}
-| LPAREN expr=expression RPAREN {
-  expr
 }
 
 
@@ -316,33 +333,54 @@ branch:
 }
 
 pattern:
-var_id=located(identifier) {
-  PVariable (var_id)
-}
-| WILDCARD {
-  PWildcard
-}
-| p=located(pattern) COLON t=located(ty) {
-  PTypeAnnotation (p, t)
-}
-| l=located(literal) {
-  PLiteral (l)
-}
+| sp=simple_pattern { sp }
+| or_p=or_pattern { or_p }
+| and_p=and_pattern { and_p }
+| ap=annotated_pattern { ap }
+
+simple_pattern:
+| var_id=located(identifier) { PVariable (var_id) }
+| WILDCARD { PWildcard }
+| l=located(literal) { PLiteral (l) }
 | constr_id=located(constructor) ty_seq=option(angle_ty_sequence_opt) p_seq=paren_pattern_sequence {
   PTaggedValue (constr_id, ty_seq, p_seq)
 }
 | LBRACE pair_label_pat=pair_label_pattern rest=separated_list(COMMA, pair_label_pattern) RBRACE ty_seq=option(angle_ty_sequence_opt) {
   PRecord (pair_label_pat :: rest, ty_seq)
 }
-| LPAREN p=separated_list(COMMA,located(pattern)) RPAREN {
-  PTuple (p)
+| LPAREN p=separated_list(COMMA, located(pattern)) RPAREN { 
+  PTuple (p) 
 }
-| p1=located(pattern) PIPE p2=located(pattern) rest=separated_list(PIPE, located(pattern)) { 
-  POr (p1 :: p2 :: rest) 
+
+(* annotation de type *)
+annotated_pattern:
+| p=located(pattern) COLON t=located(ty) { 
+  PTypeAnnotation (p, t) 
 }
-| p1=located(pattern) SOLO_AND p2=located(pattern) rest=separated_list(SOLO_AND, located(pattern)) { 
-  PAnd (p1 :: p2 :: rest) 
+
+(* disjonction *)
+or_pattern:
+| p1=located(simple_pattern) PIPE p2=located(simple_pattern) rest=or_pattern_rest {
+  POr (p1 :: p2 :: rest)
 }
+
+or_pattern_rest:
+| PIPE p=located(simple_pattern) rest=or_pattern_rest {
+  p :: rest
+}
+| { [] }
+
+(* conjonction *)
+and_pattern:
+| p1=located(simple_pattern) SOLO_AND p2=located(simple_pattern) rest=and_pattern_rest {
+  PAnd (p1 :: p2 :: rest)
+}
+
+and_pattern_rest:
+| SOLO_AND p=located(simple_pattern) rest=and_pattern_rest {
+  p :: rest
+}
+| { [] }
 
 (* < [ type { , type } ] > *)
 angle_ty_sequence_opt:
@@ -370,7 +408,6 @@ label_id=located(label) EQUAL p=located(pattern) {
   (label_id, p)
 }
 
-
 identifier:
 id=ID {
   Id (id)
@@ -395,7 +432,6 @@ label:
 label_id=ID {
   LId (label_id)
 }
-
 
 %inline located(X): x=X {
   Position.with_poss $startpos $endpos x
