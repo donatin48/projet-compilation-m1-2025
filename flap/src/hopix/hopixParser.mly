@@ -185,9 +185,11 @@ expression:
 | se= simple_expression{
   se
 }
-// | e1=located(expression) op=located(binop) e2=located(expression){
-//   Apply(Apply(Position.with_poss op.position (Variable(op, None)), e1), e2)
-// }
+| e1=located(expression) op=located(binop) e2=located(expression){
+  let op_var = Position.with_poss $startpos(op) $endpos(op) (Variable(op, None)) in
+  let partial_app = Position.with_poss $startpos(e1) $endpos(e1) (Apply(op_var, e1)) in
+  Apply(partial_app, e2)
+}
 | e1=located(expression) e2=located(expression) {
    Apply(e1,e2) 
 }
@@ -280,17 +282,17 @@ literal:
 }
 
 binop:
-| PLUS      { Id "+" }
-| MINUS     { Id "-" }
-| STAR      { Id "*" }
-| SLASH     { Id "/" }
-| LAND      { Id "&&" }
-| LOR       { Id "||" }
-| EQ        { Id "=?" }
-| LTE       { Id "<=?" }
-| GTE       { Id ">=?" }
-| LT        { Id "<?" }
-| GT        { Id ">?" }
+| PLUS      { Id "`+`" }
+| MINUS     { Id "`-`" }
+| STAR      { Id "`*`" }
+| SLASH     { Id "`/`" }
+| LAND      { Id "`&&`" }
+| LOR       { Id "`||`" }
+| EQ        { Id "`=?`" }
+| LTE       { Id "`<=?`" }
+| GTE       { Id "`>=?`" }
+| LT        { Id "`<?`" }
+| GT        { Id "`>?`" }
 
 branches:
 | option(PIPE) first_branch=located(branch) rest_branches=branch_rest {
