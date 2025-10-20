@@ -11,6 +11,32 @@
   let error lexbuf =
     error "lexing" (lex_join lexbuf.lex_start_p lexbuf.lex_curr_p)
 
+  let decode_char lexeme =
+    let len = String.length lexeme in
+    if len < 3 then invalid_arg "decode_char";
+    let body = String.sub lexeme 1 (len - 2) in
+    match body with
+    | "\\n" -> '\n'
+    | "\\t" -> '\t'
+    | "\\r" -> '\r'
+    | "\\b" -> '\b'
+    | "\\'" -> '\''
+    | "\\\\" -> '\\'
+    | _ when String.length body = 1 -> body.[0]
+    | _ when String.length body >= 2 && body.[0] = '\\' ->
+        let rest = String.sub body 1 (String.length body - 1) in
+        let digits =
+          if rest = "" then invalid_arg "decode_char"
+          else if rest.[0] = 'x' || rest.[0] = 'X'
+          then "0x" ^ String.sub rest 1 (String.length rest - 1)
+          else rest
+        in
+        let value =
+          try int_of_string digits with Failure _ -> invalid_arg "decode_char"
+        in
+        if value < 0 || value > 255 then invalid_arg "decode_char";
+        Char.chr value
+    | _ -> invalid_arg "decode_char"
 
 }
 
@@ -110,7 +136,10 @@ rule token = parse
     try INT(Int64.of_string(int_lit)) with
       _ -> error lexbuf "Integer literal too large."
     }  
-  | '\'' atom '\'' as char { CHAR(char.[1] ) }                              (*char entre ' ' *)
+  | '\'' atom '\'' as char { 
+    try CHAR (decode_char char) with 
+      _ -> error lexbuf "invalid character literal"
+  }
   | "\"" (atom | ''' | "\\\"")* "\"" as string { STRING(string) }           (*string*)
 
   | eof             { EOF       }
