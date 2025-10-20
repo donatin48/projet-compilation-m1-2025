@@ -139,7 +139,8 @@ rule token = parse
       _ -> error lexbuf "invalid character literal"
   }
   | '"' {
-      string lexbuf
+    Buffer.clear string_buffer;
+    string lexbuf
   }
 
   | eof             { EOF }
