@@ -190,9 +190,6 @@ expression:
   let partial_app = Position.with_poss $startpos(e1) $endpos(e1) (Apply(op_var, e1)) in
   Apply(partial_app, e2)
 }
-| e1=located(expression) e2=located(simple_expression) {
-   Apply(e1,e2) 
-}
 | REF e=located(expression) {
   Ref(e)
 }
@@ -224,19 +221,28 @@ expression:
 | BACKSLASH p=located(pattern) RARROW e=located(expression){
   Fun(FunctionDefinition(p,e))
 }
-| e=located(expression) DOT label_id=located(label) ty_seq=option(angle_ty_sequence_opt) {
-  Field(e, label_id, ty_seq)
-}
 | IF LPAREN e1=located(expression) RPAREN THEN LBRACE e2=located(expression) RBRACE ELSE LBRACE e3=located(expression) RBRACE {
   IfThenElse(e1,e2,e3)
 }
 | IF LPAREN e1=located(expression) RPAREN THEN LBRACE e2=located(expression) RBRACE {
   IfThenElse(e1,e2,Position.unknown_pos (Tuple []))
 }
+
 simple_expression:
-| vse=very_simple_expression{
+vse=very_simple_expression{
   vse
 }
+| e1=located(simple_expression) e2=located(very_simple_expression) {
+   Apply(e1,e2) 
+}
+| e=located(simple_expression) DOT label_id=located(label) ty_seq=option(angle_ty_sequence_opt) {
+  Field(e, label_id, ty_seq)
+}
+| constr_id=located(constructor) ty_seq=option(angle_ty_sequence_opt) expr_seq=paren_expression_sequence {
+  Tagged(constr_id, ty_seq, expr_seq)
+}
+
+
 
 very_simple_expression:
 | l=located(literal){
@@ -248,9 +254,6 @@ very_simple_expression:
 | LPAREN e1=located(expression) COMMA e2=located(expression) rest=tuple_rest RPAREN {
   Tuple (e1 :: e2 :: rest)
 }
-| LPAREN e=located(expression) COLON t=located(ty) RPAREN {
-  TypeAnnotation(e,t)
-}
 | LBRACE first_pair=pair_label_expression rest_pairs=record_rest RBRACE ty_seq=option(angle_ty_sequence_opt) {
   Record (first_pair :: rest_pairs, ty_seq)
 }
@@ -260,8 +263,8 @@ very_simple_expression:
 | var_id=located(identifier) types=option(angle_ty_sequence_opt) {
   Variable(var_id, types)
 }
-| constr_id=located(constructor) ty_seq=option(angle_ty_sequence_opt) expr_seq=paren_expression_sequence {
-  Tagged(constr_id, ty_seq, expr_seq)
+| LPAREN e=located(expression) COLON t=located(ty) RPAREN {
+  TypeAnnotation(e,t)
 }
 
 literal:
