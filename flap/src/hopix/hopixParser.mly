@@ -81,9 +81,6 @@ option(PIPE) constr_id=located(constructor) ty_seq=paren_ty_sequence rest=list(t
 | LBRACE pair_label_ty=pair_label_type rest=separated_list(COMMA,pair_label_type) RBRACE {
   DefineRecordType (pair_label_ty::rest)
 }
-| { 
-  Abstract 
-}
 
 (* ( type { , type } ) *)
 paren_ty_sequence:
