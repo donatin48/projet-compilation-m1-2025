@@ -38,6 +38,8 @@
         Char.chr value
     | _ -> invalid_arg "decode_char"
 
+  let string_buffer = Buffer.create 13
+
 }
 
 let newline = ('\010' | '\013' | "\013\010")
@@ -140,9 +142,11 @@ rule token = parse
     try CHAR (decode_char char) with 
       _ -> error lexbuf "invalid character literal"
   }
-  | "\"" (atom | ''' | "\\\"")* "\"" as string { STRING(string) }           (*string*)
+  | '"' {
+      string lexbuf
+  }
 
-  | eof             { EOF       }
+  | eof             { EOF }
 
   (** Lexing error. *)
   | _               { error lexbuf "unexpected character." }
@@ -173,4 +177,46 @@ and commentline = parse
   | newline { next_line_and token lexbuf }
   | eof { EOF }
   | _ { commentline lexbuf }
+
+and string = parse
+  | "\\n" { Buffer.add_char string_buffer '\n'; string lexbuf }
+  | "\\t" { Buffer.add_char string_buffer '\t'; string lexbuf }
+  | "\\b" { Buffer.add_char string_buffer '\b'; string lexbuf }
+  | "\\r" { Buffer.add_char string_buffer '\r'; string lexbuf }
+  | "\\\\" { Buffer.add_char string_buffer '\\'; string lexbuf }
+  | "\\\"" { Buffer.add_char string_buffer '"'; string lexbuf }
+  | "\\'" { Buffer.add_char string_buffer '\''; string lexbuf }
+  | "\\" (digit digit digit as i) {
+    let c = int_of_string i in
+    if c < 0 || c > 255 then error lexbuf "invalid string literal";
+    Buffer.add_char string_buffer (char_of_int c);
+    string lexbuf
+  }
+  | "\\0" ("x" | "X") (hex hex as i) {
+    let c = int_of_string ("0x" ^ i) in
+    if c < 0 || c > 255 then error lexbuf "invalid string literal";
+    Buffer.add_char string_buffer (char_of_int c);
+    string lexbuf
+  }
+  | "\\0" ("b" | "B") (bin+ as i) {
+    let c = int_of_string ("0b" ^ i) in
+    if c < 0 || c > 255 then error lexbuf "invalid string literal";
+    Buffer.add_char string_buffer (char_of_int c);
+    string lexbuf
+  }
+  | "\\" (_ as c) {
+    error lexbuf (Printf.sprintf "Bad escape sequence in string \\%c" c)
+  }
+  | '"' {
+    let s = Buffer.contents string_buffer in
+    Buffer.clear string_buffer;
+    STRING s
+  }
+  | _ as c {
+    Buffer.add_char string_buffer c;
+    string lexbuf
+  }
+  | eof {
+    error lexbuf "Unterminated string."
+  }
 
