@@ -74,16 +74,13 @@ rule token = parse
   | "*)"            { error lexbuf "comment not started" }
 
   (** Keywords *)
-  | "val"           { VAL  }
   | "type"          { TYPE }
   | "let"           { LET }
   | "if"            { IF }
-  (* | "fi"            { FI } *)
   | "while"         { WHILE }
   | "then"          { THEN }
   | "else"          { ELSE }
   | "and"           { AND }
-  (* | "or"            { OR } *)
   | "extern"        { EXTERN }
   | "fun"           { FUN }
   | "match"         { MATCH }
@@ -92,7 +89,6 @@ rule token = parse
   | "from"          { FROM }
   | "to"            { TO }
   | "ref"           { REF }
-  | "in"            { IN }
   | "for"           { FOR }
   | "{"             { LBRACE }
   | "}"             { RBRACE }
@@ -104,27 +100,27 @@ rule token = parse
   | "\\"            { BACKSLASH }
 
   (* unops *)
-  | "!"             { EXCLAMATION }
+  | "!"             { READ }
 
   (* binops  *)
   | "+"             { PLUS }
   | "-"             { MINUS }
   | "*"             { STAR }
   | "/"             { SLASH }
-  | "=?"            { EQ }
+  | "=?"            { LEQ }
   | "="             { EQUAL }
   | "&&"            { LAND }
-  | "&"             { SOLO_AND }
+  | "&"             { AMPERSAND }
   | "||"            { LOR }
   | "|"             { PIPE }
   | "<=?"           { LTE }
   | ">=?"           { GTE }
   | "<?"            { LT }
   | ">?"            { GT }
-  | ":="            { REF_EQ }
+  | ":="            { ASSIGN }
   | "->"            { RARROW }
-  | "<"             { CHEVRON_INF }
-  | ">"             { CHEVRON_SUP }
+  | "<"             { LANGLE }
+  | ">"             { RANGLE }
   | ":"             { COLON }
   | "."             { DOT }
   | ","             { COMMA }

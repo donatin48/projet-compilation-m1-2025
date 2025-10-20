@@ -6,15 +6,14 @@
 
 %}
 
-%token VAL
 %token PLUS MINUS STAR SLASH
 %token FUN WHILE TO
-%token LTE LT GT GTE EQUAL EQ REF_EQ EXCLAMATION
+%token LTE LT GT GTE EQUAL LEQ ASSIGN READ
 %token IF THEN ELSE MATCH DO UNTIL FROM FOR (*FI*) 
-%token LAND AND LOR EXTERN IN PIPE SOLO_AND 
+%token LAND AND LOR EXTERN PIPE AMPERSAND 
 %token LBRACKET RBRACKET COMMA BACKSLASH RARROW WILDCARD (*UNIT *)
 %token LBRACE RBRACE COLON
-%token CHEVRON_INF CHEVRON_SUP DOT
+%token LANGLE RANGLE DOT
 %token<string> STRING
 %token<char> CHAR
 %token LPAREN RPAREN
@@ -31,14 +30,14 @@
 %right RARROW
 %nonassoc COLON
 %left PIPE
-%left SOLO_AND
+%left AMPERSAND
 %left LOR
 %left LAND
-%nonassoc EQ LTE GTE LT GT
-%right REF_EQ
+%nonassoc LEQ LTE GTE LT GT
+%right ASSIGN
 %left PLUS MINUS
 %left STAR SLASH
-%nonassoc EXCLAMATION REF
+%nonassoc READ REF
 %left DOT
 
 
@@ -63,7 +62,7 @@ TYPE type_con=located(type_constructor) ty_var_seq=angle_type_var_sequence tdef=
 
 (* < type_variable { , type_variable } > *)
 angle_type_var_sequence:
-CHEVRON_INF ty_var_seq=separated_nonempty_list(COMMA, located(type_variable)) CHEVRON_SUP { 
+LANGLE ty_var_seq=separated_nonempty_list(COMMA, located(type_variable)) RANGLE { 
   ty_var_seq 
 }
 | { [] }
@@ -124,7 +123,7 @@ ty_sh=option(type_scheme_opt) var_id=located(identifier) p=located(pattern) EQUA
 
 ty:
 | st=simple_ty { st }
-| tt=tuple_ty { tt }
+| tt=tuple_ty %prec LET { tt }
 | at=arrow_ty { at }
 
 simple_ty:
@@ -160,7 +159,7 @@ arrow_ty:
 
 (* < type { , type } > *)
 angle_ty_sequence:
-| CHEVRON_INF ty_seq=separated_nonempty_list(COMMA, located(ty)) CHEVRON_SUP { 
+|LANGLE ty_seq=separated_nonempty_list(COMMA, located(ty)) RANGLE { 
   ty_seq 
 }
 | { [] }
@@ -190,10 +189,10 @@ expression:
 | REF e=located(expression) {
   Ref(e)
 }
-| EXCLAMATION e=located(expression) {
+| READ e=located(expression) {
   Read(e)
 }
-| e1=located(expression) REF_EQ e2=located(expression) {
+| e1=located(expression) ASSIGN e2=located(expression) {
   Assign(e1,e2)
 }
 | WHILE LPAREN e1=located(expression) RPAREN LBRACE e2=located(expression) RBRACE {
@@ -282,7 +281,7 @@ binop:
 | SLASH     { Id "`/`" }
 | LAND      { Id "`&&`" }
 | LOR       { Id "`||`" }
-| EQ        { Id "`=?`" }
+|LEQ        { Id "`=?`" }
 | LTE       { Id "`<=?`" }
 | GTE       { Id "`>=?`" }
 | LT        { Id "`<?`" }
@@ -368,19 +367,19 @@ or_pattern_rest:
 
 (* conjonction *)
 and_pattern:
-| p1=located(simple_pattern) SOLO_AND p2=located(simple_pattern) rest=and_pattern_rest {
+| p1=located(simple_pattern) AMPERSAND p2=located(simple_pattern) rest=and_pattern_rest {
   PAnd (p1 :: p2 :: rest)
 }
 
 and_pattern_rest:
-| SOLO_AND p=located(simple_pattern) rest=and_pattern_rest {
+| AMPERSAND p=located(simple_pattern) rest=and_pattern_rest {
   p :: rest
 }
 | { [] }
 
 (* < [ type { , type } ] > *)
 angle_ty_sequence_opt:
-|CHEVRON_INF ty_seq=separated_list(COMMA,located(ty)) CHEVRON_SUP{
+|LANGLE ty_seq=separated_list(COMMA,located(ty)) RANGLE{
   ty_seq
 }
 
