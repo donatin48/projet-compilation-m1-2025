@@ -357,10 +357,11 @@ and value_definition _ runtime = function
       rec_functions runtime defs
 
 and simple_value runtime (identifier, scheme, expression) =
-  let _ = identifier, scheme in
-  ignore
-    (not_yet_implemented (position expression) "simple value definitions");
-  runtime
+  let v = expression' runtime.environment runtime.memory expression in
+  let environment =
+    Environment.bind runtime.environment (value identifier) v in
+  { runtime with environment }
+
 
 and rec_functions runtime = function
   | [] -> runtime
