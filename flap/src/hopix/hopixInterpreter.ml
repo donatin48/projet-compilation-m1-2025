@@ -304,35 +304,6 @@ let initial_runtime () = {
   environment = primitives;
 }
 
-let rec evaluate runtime ast =
-  try
-    let runtime' = List.fold_left definition runtime ast in
-    (runtime', extract_observable runtime runtime')
-  with Environment.UnboundIdentifier (Id x, pos) ->
-    Error.error "interpretation" pos (Printf.sprintf "`%s' is unbound." x)
-
-(** [definition pos runtime d] evaluates the new definition [d]
-    into a new runtime [runtime']. In the specification, this
-    is the judgment:
-
-                        E, M ⊢ dv ⇒ E', M'
-
-*)
-and definition runtime d =
-failwith "Students! This is your job!"
-
-and expression' environment memory e =
-  expression (position e) environment memory (value e)
-
-(** [expression pos runtime e] evaluates into a value [v] if
-
-                          E, M ⊢ e ⇓ v, M'
-
-   and E = [runtime.environment], M = [runtime.memory].
-*)
-and expression _ environment memory =
-failwith "Students! This is your job!"
-
 (** This function returns the difference between two runtimes. *)
 and extract_observable runtime runtime' =
   let rec substract new_environment env env' =
@@ -350,6 +321,112 @@ and extract_observable runtime runtime' =
     new_memory =
       runtime'.memory
   }
+
+let not_yet_implemented pos feature : 'a =
+  error [pos] (Printf.sprintf "Not implemented: %s" feature)
+
+
+let rec evaluate runtime ast =
+  try
+    let runtime' = List.fold_left definition runtime ast in
+    (runtime', extract_observable runtime runtime')
+  with Environment.UnboundIdentifier (Id x, pos) ->
+    Error.error "interpretation" pos (Printf.sprintf "`%s' is unbound." x)
+
+(** [definition pos runtime d] evaluates the new definition [d]
+    into a new runtime [runtime']. In the specification, this
+    is the judgment:
+
+                        E, M ⊢ dv ⇒ E', M'
+
+*)
+and definition runtime d =
+  let pos = position d in
+  match value d with
+  | DefineValue value_def ->
+      value_definition pos runtime value_def
+  | DefineType _ ->
+      runtime
+  | DeclareExtern _ ->
+      runtime
+
+and value_definition _ runtime = function
+  | SimpleValue def ->
+      simple_value runtime def
+  | RecFunctions defs ->
+      rec_functions runtime defs
+
+and simple_value runtime (identifier, scheme, expression) =
+  let _ = identifier, scheme in
+  ignore
+    (not_yet_implemented (position expression) "simple value definitions");
+  runtime
+
+and rec_functions runtime = function
+  | [] -> runtime
+  | (identifier, scheme, FunctionDefinition (pattern, body)) :: _ ->
+      let _ = identifier, scheme, pattern in
+      ignore
+        (not_yet_implemented (position body)
+           "recursive function definitions");
+      runtime
+
+and expression' environment memory e =
+  expression (position e) environment memory (value e)
+
+(** [expression pos runtime e] evaluates into a value [v] if
+
+                          E, M ⊢ e ⇓ v, M'
+
+   and E = [runtime.environment], M = [runtime.memory].
+*)
+and expression pos environment memory exp =
+  match exp with
+  | Literal lit ->
+    literal (value lit )
+  | Variable _ ->
+    not_yet_implemented pos "variables"
+  | Tagged _ ->
+    not_yet_implemented pos "tagged values"
+  | Record _ ->
+    not_yet_implemented pos "records"
+  | Field _ ->
+    not_yet_implemented pos "record field access"
+  | Tuple _ ->
+    not_yet_implemented pos "tuples"
+  | Sequence _ ->
+    not_yet_implemented pos "sequences"
+  | Define _ ->
+    not_yet_implemented pos "local definitions"
+  | Fun _ ->
+    not_yet_implemented pos "anonymous functions"
+  | Apply _ ->
+    not_yet_implemented pos "function applications"
+  | Ref _ ->
+    not_yet_implemented pos "references"
+  | Assign _ ->
+    not_yet_implemented pos "assignments"
+  | Read _ ->
+    not_yet_implemented pos "dereferences"
+  | Case _ ->
+    not_yet_implemented pos "pattern matching"
+  | IfThenElse _ ->
+    not_yet_implemented pos "conditionals"
+  | While _ ->
+    not_yet_implemented pos "while loops"
+  | For _ ->
+    not_yet_implemented pos "for loops"
+  | TypeAnnotation _ ->
+    not_yet_implemented pos "type annotations"
+
+
+and bind_identifier environment (x : identifier) v =
+  Environment.bind environment x v
+
+and literal = function
+  | LInt x -> VInt x
+  | LChar c -> VChar c
+  | LString s -> VString s
 
 (** This function displays a difference between two runtimes. *)
 let print_observable (_ : runtime) observation =
