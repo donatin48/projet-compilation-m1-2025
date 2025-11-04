@@ -384,8 +384,8 @@ and expression pos environment memory exp =
   match exp with
   | Literal lit ->
     literal (value lit )
-  | Variable _ ->
-    not_yet_implemented pos "variables"
+  | Variable (name,content) ->
+    Environment.lookup pos (value name) environment
   | Tagged _ ->
     not_yet_implemented pos "tagged values"
   | Record _ ->
