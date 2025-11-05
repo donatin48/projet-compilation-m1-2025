@@ -441,32 +441,36 @@ and expression pos environment memory exp =
 
   | Assign (reference, new_value_expr) ->
     let reference_value = expression' environment memory reference in
-      (match value_as_location reference_value with
-      | Some location ->
-          let new_value = expression' environment memory new_value_expr in
-          let block = Memory.dereference memory location in
-          Memory.write block (Int64.of_int 0) new_value;
-          VUnit
-      | None ->
-          error [position reference] "cannot assign to a non-reference value")
+    (match value_as_location reference_value with
+    | Some location ->
+      let new_value = expression' environment memory new_value_expr in
+      let block = Memory.dereference memory location in
+      Memory.write block (Int64.of_int 0) new_value;
+      VUnit
+    | None ->
+      error [position reference] "cannot assign to a non-reference value")
 
   | Read reference ->
     let reference_value = expression' environment memory reference in
     (match value_as_location reference_value with
     | Some location ->
-        let block = Memory.dereference memory location in
-        Memory.read block (Int64.of_int 0)
+      let block = Memory.dereference memory location in
+      Memory.read block (Int64.of_int 0)
     | None ->
-        error [position reference] "cannot dereference a non-reference value"
+      error [position reference] "cannot dereference a non-reference value"
     )
     
-  | Case _ ->
-    not_yet_implemented pos "pattern matching"
-  | IfThenElse (ifexp,thenexp,elseexp) ->
+  | Case (expr, branches) ->
+    let expr_value = expression' environment memory expr in
+    evaluate_case pos environment memory expr_value branches
+
+  | IfThenElse (ifexp, thenexp, elseexp) ->
     let ifvalue = expression' environment memory ifexp in
-      if value_as_bool ifvalue 
-        then expression' environment memory thenexp
-        else expression' environment memory elseexp
+    if value_as_bool ifvalue then
+      expression' environment memory thenexp
+    else
+      expression' environment memory elseexp
+
   | While _ ->
     not_yet_implemented pos "while loops"
   | For _ ->
@@ -477,52 +481,75 @@ and expression pos environment memory exp =
 and apply_function pos memory fn_value arg_value =
   match fn_value with
   | VPrimitive (_, primitive) ->
-      primitive memory arg_value
+    primitive memory arg_value
   | VClosure (closure_env, pattern, body) ->
-      let extended = bind_pattern_to_value closure_env pattern arg_value in
-      expression' extended memory body
+    let extended = bind_pattern_to_value closure_env pattern arg_value in
+    expression' extended memory body
   | _ ->
-      error [pos] "cannot apply a non-function value"
+    error [pos] "cannot apply a non-function value"
+
+and evaluate_case pos environment memory expr branches =
+  match branches with
+  | [] ->
+    error [pos] "pattern match failure"
+  | branch :: rest ->
+    (match value branch with
+     | Branch (pattern, branch_expression) ->
+        (match try_bind_pattern_to_value environment pattern expr with
+        | Some extended_environment ->
+          expression' extended_environment memory branch_expression
+        | None ->
+          evaluate_case pos environment memory expr rest))
 
 
-and bind_pattern_to_value environment pattern argument =
+and bind_pattern_to_value environment pattern expr =
+  match try_bind_pattern_to_value environment pattern expr with
+  | Some extended_environment ->
+    extended_environment
+  | None ->
+    error [position pattern] "pattern match failure"
+
+and try_bind_pattern_to_value environment pattern expr =
   match value pattern with
   | PVariable identifier ->
-    Environment.bind environment (value identifier) argument
+    Some (Environment.bind environment (value identifier) expr)
   | PWildcard ->
-    environment
+    Some environment
   | PTypeAnnotation (inner, _) ->
-    bind_pattern_to_value environment inner argument
+    try_bind_pattern_to_value environment inner expr
   | PLiteral lit_pattern ->
     let expected = literal (value lit_pattern) in
-      if argument = expected 
-        then environment
-      else
-        error [position lit_pattern] "pattern match failure"
+    if expr = expected then Some environment else None
   | PTaggedValue (constructor, _, subpatterns) ->
-     (match argument with
+    (match expr with
       | VTagged (actual_constructor, fields)
         when actual_constructor = value constructor ->
-          bind_pattern_list (position pattern) environment subpatterns fields
+          try_bind_pattern_list environment subpatterns fields
       | _ ->
-        error [position pattern] "pattern match failure")
-      
-  (* PRecord, PTuple, POr, Pand *)
+        None)
+  (* PRecord, PTuple, POr, PAnd *)
   | _ ->
     not_yet_implemented (position pattern)
     "pattern matching for function parameters"
 
 and bind_pattern_list pos environment patterns values =
+  match try_bind_pattern_list environment patterns values with
+  | Some extended_environment ->
+    extended_environment
+  | None ->
+    error [pos] "pattern match failure"
+
+and try_bind_pattern_list environment patterns values =
   match patterns, values with
   | [], [] ->
-    environment
+    Some environment
   | pattern :: rest_patterns, value :: rest_values ->
-    let environment =
-      bind_pattern_to_value environment pattern value
-    in
-    bind_pattern_list pos environment rest_patterns rest_values
+    (match try_bind_pattern_to_value environment pattern value with
+      | None -> None
+      | Some environment ->
+        try_bind_pattern_list environment rest_patterns rest_values)
   | _ ->
-    error [pos] "pattern match failure"
+    None
 
 and bind_identifier environment (x : identifier) v =
   Environment.bind environment x v
