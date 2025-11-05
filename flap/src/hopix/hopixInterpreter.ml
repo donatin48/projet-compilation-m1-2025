@@ -399,8 +399,13 @@ and expression pos environment memory exp =
     not_yet_implemented pos "records"
   | Field _ ->
     not_yet_implemented pos "record field access"
-  | Tuple _ ->
-    not_yet_implemented pos "tuples"
+
+  | Tuple expr_list ->
+    let values =
+      List.map (expression' environment memory) expr_list
+    in
+    VTuple values
+
   | Sequence _ ->
     not_yet_implemented pos "sequences"
   | Define _ ->
