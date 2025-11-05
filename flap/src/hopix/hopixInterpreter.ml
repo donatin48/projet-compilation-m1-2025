@@ -434,12 +434,32 @@ and expression pos environment memory exp =
     let arg_value = expression' environment memory argument in
     apply_function pos memory fn_value arg_value
 
-  | Ref _ ->
-    not_yet_implemented pos "references"
-  | Assign _ ->
-    not_yet_implemented pos "assignments"
-  | Read _ ->
-    not_yet_implemented pos "dereferences"
+  | Ref expr ->
+    let e = expression' environment memory expr in
+    let location = Memory.allocate memory (Int64.of_int 1) e in
+    VLocation location
+
+  | Assign (reference, new_value_expr) ->
+    let reference_value = expression' environment memory reference in
+      (match value_as_location reference_value with
+      | Some location ->
+          let new_value = expression' environment memory new_value_expr in
+          let block = Memory.dereference memory location in
+          Memory.write block (Int64.of_int 0) new_value;
+          VUnit
+      | None ->
+          error [position reference] "cannot assign to a non-reference value")
+
+  | Read reference ->
+    let reference_value = expression' environment memory reference in
+    (match value_as_location reference_value with
+    | Some location ->
+        let block = Memory.dereference memory location in
+        Memory.read block (Int64.of_int 0)
+    | None ->
+        error [position reference] "cannot dereference a non-reference value"
+    )
+    
   | Case _ ->
     not_yet_implemented pos "pattern matching"
   | IfThenElse (ifexp,thenexp,elseexp) ->
