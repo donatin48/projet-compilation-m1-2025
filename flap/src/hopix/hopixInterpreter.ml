@@ -367,22 +367,30 @@ and rec_functions runtime defs =
   match defs with
   | [] -> runtime
   | _ ->
-      let environment =
-        List.fold_left
-          (fun env (id, _, _) ->
-             Environment.bind env (value id) VUnit)
-          runtime.environment defs
-      in
-      List.iter
-        (fun (id, _, FunctionDefinition (pattern, body)) ->
-             let closure = VClosure (environment, pattern, body) in
-             Environment.update
-               (position id)
-               (value id)
-               environment
-               closure
-         ) defs;
-      { runtime with environment }
+    let environment = bind_recursive_functions runtime.environment defs in
+    { runtime with environment }
+
+
+and update_recursive_closures environment defs =
+  List.iter
+    (fun (id, _, FunctionDefinition (pattern, body)) ->
+       let closure = VClosure (environment, pattern, body) in
+       Environment.update
+         (position id)
+         (value id)
+         environment
+         closure)
+    defs
+
+(** réserve les id des fonctions récursives dans l'environnement et update l'environnement *)
+and bind_recursive_functions environment defs =
+  let environment =
+    List.fold_left
+      (fun env (id, _, _) -> Environment.bind env (value id) VUnit)
+      environment defs
+  in
+  update_recursive_closures environment defs;
+  environment
 
 and expression' environment memory e =
   expression (position e) environment memory (value e)
@@ -424,8 +432,17 @@ and expression pos environment memory exp =
     in
     List.nth values (List.length values -1 ) 
 
-  | Define _ ->
-    not_yet_implemented pos "local definitions"
+  | Define (value_definition , expr) ->
+    let vd_env =
+      match value_definition with
+      | SimpleValue (id, _, expression) ->
+          let v = expression' environment memory expression in
+          Environment.bind environment (value id) v
+      | RecFunctions defs ->
+          bind_recursive_functions environment defs
+    in
+    expression' vd_env memory expr
+
   | Fun (FunctionDefinition (pattern, body)) ->
     VClosure (environment, pattern, body)
 
