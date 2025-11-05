@@ -421,8 +421,11 @@ and expression pos environment memory exp =
     not_yet_implemented pos "dereferences"
   | Case _ ->
     not_yet_implemented pos "pattern matching"
-  | IfThenElse _ ->
-    not_yet_implemented pos "conditionals"
+  | IfThenElse (ifexp,thenexp,elseexp) ->
+    let ifvalue = expression' environment memory ifexp in
+      if value_as_bool ifvalue 
+        then expression' environment memory thenexp
+        else expression' environment memory elseexp
   | While _ ->
     not_yet_implemented pos "while loops"
   | For _ ->
