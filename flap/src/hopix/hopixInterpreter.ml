@@ -406,8 +406,12 @@ and expression pos environment memory exp =
     in
     VTuple values
 
-  | Sequence _ ->
-    not_yet_implemented pos "sequences"
+  | Sequence seqlist ->
+    let values =
+      List.map (expression' environment memory) seqlist
+    in
+    List.nth values (List.length values -1 ) 
+
   | Define _ ->
     not_yet_implemented pos "local definitions"
   | Fun (FunctionDefinition (pattern, body)) ->
