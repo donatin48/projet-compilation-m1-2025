@@ -356,21 +356,33 @@ and value_definition _ runtime = function
   | RecFunctions defs ->
       rec_functions runtime defs
 
-and simple_value runtime (identifier, scheme, expression) =
+and simple_value runtime (identifier, _, expression) =
   let v = expression' runtime.environment runtime.memory expression in
   let environment =
     Environment.bind runtime.environment (value identifier) v in
   { runtime with environment }
 
 
-and rec_functions runtime = function
+and rec_functions runtime defs =
+  match defs with
   | [] -> runtime
-  | (identifier, scheme, FunctionDefinition (pattern, body)) :: _ ->
-      let _ = identifier, scheme, pattern in
-      ignore
-        (not_yet_implemented (position body)
-           "recursive function definitions");
-      runtime
+  | _ ->
+      let environment =
+        List.fold_left
+          (fun env (id, _, _) ->
+             Environment.bind env (value id) VUnit)
+          runtime.environment defs
+      in
+      List.iter
+        (fun (id, _, FunctionDefinition (pattern, body)) ->
+             let closure = VClosure (environment, pattern, body) in
+             Environment.update
+               (position id)
+               (value id)
+               environment
+               closure
+         ) defs;
+      { runtime with environment }
 
 and expression' environment memory e =
   expression (position e) environment memory (value e)
@@ -386,7 +398,7 @@ and expression pos environment memory exp =
   | Literal lit ->
     literal (value lit )
     
-  | Variable (name,content) ->
+  | Variable (name,_) ->
     Environment.lookup pos (value name) environment
 
   | Tagged (constructor, _type_arguments, arguments) ->
