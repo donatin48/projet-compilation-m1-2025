@@ -385,10 +385,16 @@ and expression pos environment memory exp =
   match exp with
   | Literal lit ->
     literal (value lit )
+    
   | Variable (name,content) ->
     Environment.lookup pos (value name) environment
-  | Tagged _ ->
-    not_yet_implemented pos "tagged values"
+
+  | Tagged (constructor, _type_arguments, arguments) ->
+    let values =
+      List.map (expression' environment memory) arguments
+    in
+    VTagged (value constructor, values)
+
   | Record _ ->
     not_yet_implemented pos "records"
   | Field _ ->
@@ -399,10 +405,14 @@ and expression pos environment memory exp =
     not_yet_implemented pos "sequences"
   | Define _ ->
     not_yet_implemented pos "local definitions"
-  | Fun _ ->
-    not_yet_implemented pos "anonymous functions"
-  | Apply _ ->
-    not_yet_implemented pos "function applications"
+  | Fun (FunctionDefinition (pattern, body)) ->
+    VClosure (environment, pattern, body)
+
+  | Apply (fn, argument) ->
+    let fn_value = expression' environment memory fn in
+    let arg_value = expression' environment memory argument in
+    apply_function pos memory fn_value arg_value
+
   | Ref _ ->
     not_yet_implemented pos "references"
   | Assign _ ->
@@ -417,9 +427,58 @@ and expression pos environment memory exp =
     not_yet_implemented pos "while loops"
   | For _ ->
     not_yet_implemented pos "for loops"
-  | TypeAnnotation _ ->
-    not_yet_implemented pos "type annotations"
+  | TypeAnnotation (expr, _) ->
+    expression' environment memory expr
 
+and apply_function pos memory fn_value arg_value =
+  match fn_value with
+  | VPrimitive (_, primitive) ->
+      primitive memory arg_value
+  | VClosure (closure_env, pattern, body) ->
+      let extended = bind_pattern_to_value closure_env pattern arg_value in
+      expression' extended memory body
+  | _ ->
+      error [pos] "cannot apply a non-function value"
+
+
+and bind_pattern_to_value environment pattern argument =
+  match value pattern with
+  | PVariable identifier ->
+    Environment.bind environment (value identifier) argument
+  | PWildcard ->
+    environment
+  | PTypeAnnotation (inner, _) ->
+    bind_pattern_to_value environment inner argument
+  | PLiteral lit_pattern ->
+    let expected = literal (value lit_pattern) in
+      if argument = expected 
+        then environment
+      else
+        error [position lit_pattern] "pattern match failure"
+  | PTaggedValue (constructor, _, subpatterns) ->
+     (match argument with
+      | VTagged (actual_constructor, fields)
+        when actual_constructor = value constructor ->
+          bind_pattern_list (position pattern) environment subpatterns fields
+      | _ ->
+        error [position pattern] "pattern match failure")
+      
+  (* PRecord, PTuple, POr, Pand *)
+  | _ ->
+    not_yet_implemented (position pattern)
+    "pattern matching for function parameters"
+
+and bind_pattern_list pos environment patterns values =
+  match patterns, values with
+  | [], [] ->
+    environment
+  | pattern :: rest_patterns, value :: rest_values ->
+    let environment =
+      bind_pattern_to_value environment pattern value
+    in
+    bind_pattern_list pos environment rest_patterns rest_values
+  | _ ->
+    error [pos] "pattern match failure"
 
 and bind_identifier environment (x : identifier) v =
   Environment.bind environment x v
