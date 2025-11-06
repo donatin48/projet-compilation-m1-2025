@@ -404,119 +404,185 @@ and expression' environment memory e =
 and expression pos environment memory exp =
   match exp with
   | Literal lit ->
-    literal (value lit )
-    
-  | Variable (name,_) ->
-    Environment.lookup pos (value name) environment
+      literal_value (value lit)
+
+  | Variable (name, _) ->
+      Environment.lookup pos (value name) environment
 
   | Tagged (constructor, _type_arguments, arguments) ->
-    let values =
-      List.map (expression' environment memory) arguments
-    in
-    VTagged (value constructor, values)
+      let values = List.map (expression' environment memory) arguments in
+      VTagged (value constructor, values)
 
-  | Record _ ->
-    not_yet_implemented pos "records"
-  | Field _ ->
-    not_yet_implemented pos "record field access"
+  | Record (record_list, _type_arguments) ->
+      let eval_record_list =
+        List.map (fun (label, expr) ->
+          (value label, expression' environment memory expr)
+        ) record_list
+      in
+      VRecord eval_record_list
+
+  | Field (expr, label, _type_arguments) ->
+      let record_value = expression' environment memory expr in
+      field_value pos record_value (value label)
 
   | Tuple expr_list ->
-    let values =
-      List.map (expression' environment memory) expr_list
-    in
-    VTuple values
+      let values = List.map (expression' environment memory) expr_list in
+      VTuple values
 
   | Sequence seqlist ->
-    let values =
-      List.map (expression' environment memory) seqlist
-    in
-    List.nth values (List.length values -1 ) 
+      let values = List.map (expression' environment memory) seqlist in 
+      List.nth values (List.length values -1 )
 
-  | Define (value_definition , expr) ->
-    let vd_env =
-      match value_definition with
-      | SimpleValue (id, _, expression) ->
-          let v = expression' environment memory expression in
-          Environment.bind environment (value id) v
-      | RecFunctions defs ->
-          bind_recursive_functions environment defs
-    in
-    expression' vd_env memory expr
+  | Define (value_definition, expr) ->
+      define_value pos environment memory value_definition expr
 
-  | Fun (FunctionDefinition (pattern, body)) ->
-    VClosure (environment, pattern, body)
+  | Fun (FunctionDefinition (pattern, expr)) ->
+      VClosure (environment, pattern, expr)
 
   | Apply (fn, argument) ->
-    let fn_value = expression' environment memory fn in
-    let arg_value = expression' environment memory argument in
-    apply_function pos memory fn_value arg_value
+      let fn_value  = expression' environment memory fn in
+      let arg_value = expression' environment memory argument in
+      apply_value pos memory fn_value arg_value
 
   | Ref expr ->
-    let e = expression' environment memory expr in
-    let location = Memory.allocate memory (Int64.of_int 1) e in
-    VLocation location
+      let e = expression' environment memory expr in
+      let location = Memory.allocate memory (Int64.of_int 1) e in
+      VLocation location
 
   | Assign (reference, new_value_expr) ->
-    let reference_value = expression' environment memory reference in
-    (match value_as_location reference_value with
-    | Some location ->
+      let reference_value = expression' environment memory reference in
       let new_value = expression' environment memory new_value_expr in
+      assign_value pos memory reference_value new_value
+
+  | Read reference ->
+      let reference_value = expression' environment memory reference in
+      read_value pos memory reference_value
+
+  | Case (expr, branches) ->
+      let expr_value = expression' environment memory expr in
+      case_value pos environment memory expr_value branches
+
+  | IfThenElse (ifexp, thenexp, elseexp) ->
+      let cond_value = expression' environment memory ifexp in
+      if_value pos environment memory cond_value thenexp elseexp
+
+  | While (condition, body) ->
+      while_value pos environment memory condition body
+
+  | For (identifier, start_expr, end_expr, body) ->
+      let start_value = expression' environment memory start_expr in
+      let end_value   = expression' environment memory end_expr in
+      for_value pos environment memory identifier start_value end_value body
+
+  | TypeAnnotation (expr, _) ->
+      expression' environment memory expr
+
+
+and field_value pos record_value label =
+  match value_as_record record_value with
+  | Some fields ->
+      (match List.assoc_opt label fields with
+       | Some field_value -> field_value
+       | None ->
+           error [pos]
+             (Printf.sprintf "field `%s' not found in record"
+                (match label with LId s -> s)))
+  | None ->
+      error [pos] "cannot access field of a non-record value"
+
+
+and define_value pos environment memory value_definition expr =
+  let vd_env =
+    match value_definition with
+    | SimpleValue (id, _, expression) ->
+        let v = expression' environment memory expression in
+        Environment.bind environment (value id) v
+    | RecFunctions defs ->
+        bind_recursive_functions environment defs
+  in
+  expression' vd_env memory expr
+
+
+and assign_value pos memory reference_value new_value =
+  match value_as_location reference_value with
+  | Some location ->
       let block = Memory.dereference memory location in
       Memory.write block (Int64.of_int 0) new_value;
       VUnit
-    | None ->
-      error [position reference] "cannot assign to a non-reference value")
+  | None ->
+      error [pos] "cannot assign to a non-reference value"
 
-  | Read reference ->
-    let reference_value = expression' environment memory reference in
-    (match value_as_location reference_value with
-    | Some location ->
+
+and read_value pos memory reference_value =
+  match value_as_location reference_value with
+  | Some location ->
       let block = Memory.dereference memory location in
       Memory.read block (Int64.of_int 0)
-    | None ->
-      error [position reference] "cannot dereference a non-reference value"
-    )
-    
-  | Case (expr, branches) ->
-    let expr_value = expression' environment memory expr in
-    evaluate_case pos environment memory expr_value branches
+  | None ->
+      error [pos] "cannot dereference a non-reference value"
 
-  | IfThenElse (ifexp, thenexp, elseexp) ->
-    let ifvalue = expression' environment memory ifexp in
-    if value_as_bool ifvalue then
-      expression' environment memory thenexp
-    else
-      expression' environment memory elseexp
 
-  | While _ ->
-    not_yet_implemented pos "while loops"
-  | For _ ->
-    not_yet_implemented pos "for loops"
-  | TypeAnnotation (expr, _) ->
-    expression' environment memory expr
+and if_value pos environment memory cond_value thenexp elseexp =
+  if value_as_bool cond_value then
+    expression' environment memory thenexp
+  else
+    expression' environment memory elseexp
 
-and apply_function pos memory fn_value arg_value =
+
+and while_value pos environment memory condition body =
+  let rec loop () =
+    let cond_value = expression' environment memory condition in
+    if value_as_bool cond_value then (
+      let _ = expression' environment memory body in
+      loop ()
+    ) else
+      VUnit
+  in
+  loop ()
+
+
+and for_value pos environment memory identifier start_value end_value body =
+  match value_as_int start_value, value_as_int end_value with
+  | Some start_int, Some end_int ->
+      let rec loop current =
+        if compare current end_int > 0 then
+          VUnit
+        else
+          let loop_env =
+            Environment.bind environment (value identifier) (VInt current)
+          in
+          let _ = expression' loop_env memory body in
+          loop (Mint.add current Mint.one)
+      in
+      loop start_int
+  | _ ->
+      error [pos] "for loop bounds must be integers"
+
+
+and apply_value pos memory fn_value arg_value =
   match fn_value with
   | VPrimitive (_, primitive) ->
-    primitive memory arg_value
+      primitive memory arg_value
   | VClosure (closure_env, pattern, body) ->
-    let extended = bind_pattern_to_value closure_env pattern arg_value in
-    expression' extended memory body
+      let extended = bind_pattern_to_value closure_env pattern arg_value in
+      expression' extended memory body
   | _ ->
-    error [pos] "cannot apply a non-function value"
+      error [pos] "cannot apply a non-function value"
 
-and evaluate_case pos environment memory expr branches =
+
+and case_value pos environment memory expr_value branches =
   match branches with
   | [] ->
-    error [pos] "pattern match failure"
+      error [pos] "pattern match failure"
   | branch :: rest ->
-    (match value branch with
-     | Branch (pattern, branch_expression) ->
-        (match try_bind_pattern_to_value environment pattern expr with
-        | Some extended_environment ->
-          expression' extended_environment memory branch_expression
-        | None ->
-          evaluate_case pos environment memory expr rest))
+      (match value branch with
+       | Branch (pattern, branch_expression) ->
+           (match try_bind_pattern_to_value environment pattern expr_value with
+            | Some extended_environment ->
+                expression' extended_environment memory branch_expression
+            | None ->
+                case_value pos environment memory expr_value rest))
+
 
 
 and bind_pattern_to_value environment pattern expr =
@@ -535,7 +601,7 @@ and try_bind_pattern_to_value environment pattern expr =
   | PTypeAnnotation (inner, _) ->
     try_bind_pattern_to_value environment inner expr
   | PLiteral lit_pattern ->
-    let expected = literal (value lit_pattern) in
+    let expected = literal_value (value lit_pattern) in
     if expr = expected then Some environment else None
   | PTaggedValue (constructor, _, subpatterns) ->
     (match expr with
@@ -571,7 +637,7 @@ and try_bind_pattern_list environment patterns values =
 and bind_identifier environment (x : identifier) v =
   Environment.bind environment x v
 
-and literal = function
+and literal_value = function
   | LInt x -> VInt x
   | LChar c -> VChar c
   | LString s -> VString s
