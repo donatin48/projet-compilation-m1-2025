@@ -585,47 +585,47 @@ and case_value pos environment memory expr_value branches =
 
 
 
-and bind_pattern_to_value environment pattern expr =
-  match try_bind_pattern_to_value environment pattern expr with
+and bind_pattern_to_value environment pattern gval =
+  match try_bind_pattern_to_value environment pattern gval with
   | Some extended_environment ->
     extended_environment
   | None ->
     error [position pattern] "pattern match failure"
 
-and try_bind_pattern_to_value environment pattern expr =
+and try_bind_pattern_to_value environment pattern gval =
   match value pattern with
   | PVariable identifier ->
-    Some (Environment.bind environment (value identifier) expr)
+    Some (Environment.bind environment (value identifier) gval)
   | PWildcard ->
     Some environment
   | PTypeAnnotation (inner, _) ->
-    try_bind_pattern_to_value environment inner expr
+    try_bind_pattern_to_value environment inner gval
   | PLiteral lit_pattern ->
     let expected = literal_value (value lit_pattern) in
-    if expr = expected then Some environment else None
+    if gval = expected then Some environment else None
   | PTaggedValue (constructor, _, subpatterns) ->
-    (match expr with
+    (match gval with
       | VTagged (actual_constructor, fields)
         when actual_constructor = value constructor ->
           try_bind_pattern_list environment subpatterns fields
       | _ ->
         None)
   | PRecord (patterns, _) ->
-    try_bind_record_pattern environment patterns expr
+    try_bind_record_pattern environment patterns gval
   | PTuple patterns ->
-    (match expr with
+    (match gval with
       | VTuple values when List.length patterns = List.length values ->
         try_bind_pattern_list environment patterns values
       | _ ->
         None)
   | POr patterns ->
-    try_bind_or_patterns environment patterns expr
+    try_bind_or_patterns environment patterns gval
 
   | PAnd patterns ->
-    try_bind_and_patterns environment patterns expr
+    try_bind_and_patterns environment patterns gval
 
-and try_bind_pattern_list environment patterns values =
-  match patterns, values with
+and try_bind_pattern_list environment patterns gvalues =
+  match patterns, gvalues with
   | [], [] ->
     Some environment
   | pattern :: rest_patterns, value :: rest_values ->
@@ -636,28 +636,28 @@ and try_bind_pattern_list environment patterns values =
   | _ ->
     None
 
-and try_bind_or_patterns environment patterns expr =
+and try_bind_or_patterns environment patterns gval =
   let rec aux = function
     | [] -> None
     | pattern :: rest ->
-      (match try_bind_pattern_to_value environment pattern expr with
+      (match try_bind_pattern_to_value environment pattern gval with
        | None -> aux rest
        | Some env -> Some env)
   in
   aux patterns
 
-and try_bind_and_patterns environment patterns expr =
+and try_bind_and_patterns environment patterns gval =
   List.fold_left
     (fun acc pattern ->
        match acc with
        | None -> None
        | Some env ->
-         try_bind_pattern_to_value env pattern expr)
+         try_bind_pattern_to_value env pattern gval)
     (Some environment)
     patterns
 
-and try_bind_record_pattern environment patterns expr =
-  match expr with
+and try_bind_record_pattern environment patterns gval =
+  match gval with
   | VRecord fields ->
       let rec bind env = function
         | [] -> Some env
