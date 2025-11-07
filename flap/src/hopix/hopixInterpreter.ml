@@ -491,7 +491,7 @@ and field_value pos record_value label =
       error [pos] "cannot access field of a non-record value"
 
 
-and define_value pos environment memory value_definition expr =
+and define_value _pos environment memory value_definition expr =
   let vd_env =
     match value_definition with
     | SimpleValue (id, _, expression) ->
@@ -522,14 +522,14 @@ and read_value pos memory reference_value =
       error [pos] "cannot dereference a non-reference value"
 
 
-and if_value pos environment memory cond_value thenexp elseexp =
+and if_value _pos environment memory cond_value thenexp elseexp =
   if value_as_bool cond_value then
     expression' environment memory thenexp
   else
     expression' environment memory elseexp
 
 
-and while_value pos environment memory condition body =
+and while_value _pos environment memory condition body =
   let rec loop () =
     let cond_value = expression' environment memory condition in
     if value_as_bool cond_value then (
@@ -610,17 +610,19 @@ and try_bind_pattern_to_value environment pattern expr =
           try_bind_pattern_list environment subpatterns fields
       | _ ->
         None)
-  (* PRecord, PTuple, POr, PAnd *)
-  | _ ->
-    not_yet_implemented (position pattern)
-    "pattern matching for function parameters"
+  | PRecord (patterns, _) ->
+    try_bind_record_pattern environment patterns expr
+  | PTuple patterns ->
+    (match expr with
+      | VTuple values when List.length patterns = List.length values ->
+        try_bind_pattern_list environment patterns values
+      | _ ->
+        None)
+  | POr patterns ->
+    try_bind_or_patterns environment patterns expr
 
-and bind_pattern_list pos environment patterns values =
-  match try_bind_pattern_list environment patterns values with
-  | Some extended_environment ->
-    extended_environment
-  | None ->
-    error [pos] "pattern match failure"
+  | PAnd patterns ->
+    try_bind_and_patterns environment patterns expr
 
 and try_bind_pattern_list environment patterns values =
   match patterns, values with
@@ -634,8 +636,42 @@ and try_bind_pattern_list environment patterns values =
   | _ ->
     None
 
-and bind_identifier environment (x : identifier) v =
-  Environment.bind environment x v
+and try_bind_or_patterns environment patterns expr =
+  let rec aux = function
+    | [] -> None
+    | pattern :: rest ->
+      (match try_bind_pattern_to_value environment pattern expr with
+       | None -> aux rest
+       | Some env -> Some env)
+  in
+  aux patterns
+
+and try_bind_and_patterns environment patterns expr =
+  List.fold_left
+    (fun acc pattern ->
+       match acc with
+       | None -> None
+       | Some env ->
+         try_bind_pattern_to_value env pattern expr)
+    (Some environment)
+    patterns
+
+and try_bind_record_pattern environment patterns expr =
+  match expr with
+  | VRecord fields ->
+      let rec bind env = function
+        | [] -> Some env
+        | (label, subpattern) :: rest ->
+            (match List.assoc_opt (value label) fields with
+             | None -> None
+             | Some field_value ->
+                 (match try_bind_pattern_to_value env subpattern field_value with
+                  | None -> None
+                  | Some env' -> bind env' rest))
+      in
+      bind environment patterns
+  | _ ->
+      None
 
 and literal_value = function
   | LInt x -> VInt x
