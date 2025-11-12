@@ -78,7 +78,7 @@ and check_value_definition :
   = fun env def ->
   failwith "Students! This is your job!"
 
-let check_definition env = function
+let synth_definition env = function
   | DefineValue vdef ->
      check_value_definition env vdef
 
@@ -92,7 +92,7 @@ let check_definition env = function
 
 let typecheck env program =
   List.fold_left
-    (fun env d -> Position.located (check_definition env) d)
+    (fun env d -> Position.located (synth_definition env) d)
     env program
 
 type typing_environment = HopixTypes.typing_environment
