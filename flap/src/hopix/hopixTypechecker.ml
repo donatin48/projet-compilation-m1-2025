@@ -35,11 +35,19 @@ let check_type_scheme :
       HopixAST.type_scheme ->
       HopixTypes.aty_scheme * HopixTypes.typing_environment
   = fun env pos (ForallTy (ts, ty)) ->
-  failwith "Students! This is your job!"
+    let val_var = List.map Position.value ts in
+    let env' =
+      HopixTypes.bind_type_variables pos env val_var
+    in
+    let aty = HopixTypes.internalize_ty env' ty in
+    Scheme (val_var, aty), env'
 
-let synth_literal : HopixAST.literal -> HopixTypes.aty =
-  fun l ->
-  failwith "Students! This is your job!"
+
+let synth_literal : HopixAST.literal -> HopixTypes.aty = function
+  | LInt _ -> HopixTypes.hint 
+  | LString _ -> HopixTypes.hstring 
+  | LChar _ -> HopixTypes.hchar  
+
 
 let rec check_pattern :
           HopixTypes.typing_environment ->
@@ -76,7 +84,12 @@ and check_value_definition :
       HopixAST.value_definition ->
       HopixTypes.typing_environment
   = fun env def ->
-  failwith "Students! This is your job!"
+    failwith ""
+      (* let given = synth_expression env in
+      if given <> def then
+        invalid_instantiation  def.position given expected
+      else 
+        env *)
 
 let synth_definition env = function
   | DefineValue vdef ->
