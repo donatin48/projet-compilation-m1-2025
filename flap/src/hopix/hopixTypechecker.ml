@@ -55,7 +55,106 @@ let rec check_pattern :
           HopixTypes.aty ->
           HopixTypes.typing_environment
   = fun env Position.({ value = p; position = pos; } as pat) expected ->
-  failwith "check_pattern"
+  let bind_identifier env id ty =
+    let name = Position.value id in
+    HopixTypes.bind_value name (HopixTypes.monomorphic_type_scheme ty) env
+  in
+  let instantiate_scheme pos scheme args =
+    try HopixTypes.instantiate_type_scheme scheme args with
+    | HopixTypes.InvalidInstantiation { expected; given; } ->
+       invalid_instantiation pos given expected
+  in
+  match p with
+  | PVariable id ->
+    bind_identifier env id expected
+
+  | PWildcard ->
+    env
+
+  | PTypeAnnotation (subpattern, ty) ->
+    let annotated = HopixTypes.internalize_ty env ty in
+    check_equal_types pos ~expected ~given:annotated;
+    check_pattern env subpattern annotated
+
+  | PLiteral lit ->
+    let literal_type = synth_literal (Position.value lit) in
+    check_equal_types pos ~expected ~given:literal_type;
+    env
+
+  | PTuple patterns ->
+    let component_types = HopixTypes.destruct_product_type pos expected in
+    let arity = List.length component_types in
+    if List.length patterns <> arity then
+      failwith "check_pattern PTuple"
+    else
+      List.fold_left2
+        (fun env pat ty -> check_pattern env pat ty)
+        env patterns component_types
+
+  | PTaggedValue (constructor, ty_args, subpatterns) ->
+    let constructor_id = Position.value constructor in
+    let constructor_pos = Position.position constructor in
+    let scheme = HopixTypes.lookup_type_scheme_of_constructor constructor_pos constructor_id env in
+    let actual_args =
+      match ty_args with
+      | Some tys -> List.map (HopixTypes.internalize_ty env) tys
+      | None -> 
+        let _, args = HopixTypes.destruct_constructed_type pos expected in
+        args
+    in
+    let constructor_type = instantiate_scheme constructor_pos scheme actual_args in
+    let arg_types, result_type =
+      HopixTypes.destruct_function_type_maximally pos constructor_type
+    in
+    if List.length arg_types <> List.length subpatterns then
+      HopixTypes.type_error pos
+        (Printf.sprintf "Constructor %s expects %d arguments"
+          (match constructor_id with KId name -> name)
+          (List.length arg_types));
+    check_equal_types pos ~expected ~given:result_type;
+    List.fold_left2
+      (fun env pat ty -> check_pattern env pat ty)
+      env subpatterns arg_types
+
+  | PRecord (fields, ty) ->
+    let record_tc, expected_args =
+      HopixTypes.destruct_constructed_type pos expected
+    in
+    ignore (HopixTypes.lookup_fields_of_type_constructor pos record_tc env);
+    let actual_args =
+      match ty with
+      | None -> expected_args
+      | Some tys ->
+        let provided = List.map (HopixTypes.internalize_ty env) tys in
+        let expected_len = List.length expected_args in
+        if List.length provided <> expected_len then
+          invalid_instantiation pos (List.length provided) expected_len;
+        provided
+    in
+    let record_type = HopixTypes.ATyCon (record_tc, actual_args) in
+      check_equal_types pos ~expected ~given:record_type;
+    let check_field env (label, subpattern) =
+      let label_id = Position.value label in
+      let label_pos = Position.position label in
+      let scheme = HopixTypes.lookup_type_scheme_of_label label_pos label_id env in
+      let proj_type = instantiate_scheme label_pos scheme actual_args in
+      let domain, field_type = HopixTypes.destruct_function_type label_pos proj_type in
+      check_equal_types label_pos ~expected:record_type ~given:domain;
+      check_pattern env subpattern field_type
+    in
+    List.fold_left check_field env fields
+
+  | POr _ ->
+    failwith "check_expression POr"
+
+  | PAnd [] ->
+    env
+
+  | PAnd (pattern :: rest) ->
+    List.fold_left
+      (fun env pat -> check_pattern env pat expected)
+      (check_pattern env pattern expected)
+      rest
 
 and synth_pattern :
       HopixTypes.typing_environment ->
