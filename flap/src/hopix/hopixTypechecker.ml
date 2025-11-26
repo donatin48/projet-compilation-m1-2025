@@ -175,12 +175,25 @@ and check_value_definition :
       HopixAST.value_definition ->
       HopixTypes.typing_environment
   = fun env def ->
-    failwith ""
-      (* let given = synth_expression env in
-      if given <> def then
-        invalid_instantiation  def.position given expected
-      else 
-        env *)
+  match def with
+  | SimpleValue (id, scheme_opt, expression) ->
+     let id = Position.value id in
+     begin match scheme_opt with
+     | None ->
+        let ty = synth_expression env expression in
+        let scheme = HopixTypes.generalize_type env ty in
+        HopixTypes.bind_value id scheme env
+     | Some scheme_located ->
+        let scheme_pos = Position.position scheme_located in
+        let scheme_value = Position.value scheme_located in
+        let ( (Scheme (_, ty) as scheme), env_for_check ) =
+         check_type_scheme env scheme_pos scheme_value
+        in
+        check_expression env_for_check expression ty;
+        HopixTypes.bind_value id scheme env
+     end
+  | RecFunctions _ ->
+     failwith "check_value_definition RecFunctions"
 
 let synth_definition env = function
   | DefineValue vdef ->
