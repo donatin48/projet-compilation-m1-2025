@@ -372,8 +372,61 @@ and check_value_definition :
       check_expression env_for_check expression ty;
       HopixTypes.bind_value id scheme env
     end
-  | RecFunctions _ ->
-     failwith "check_value_definition RecFunctions"
+    | RecFunctions fundefs ->
+    (* Vérifier et extraire les spécifications de chaque fonction *)
+    let check_and_extract_fundef (id, scheme_opt, FunctionDefinition (pattern, body)) =
+      let id_value = Position.value id in
+      let id_pos = Position.position id in
+      (* Les fonctions récursives doivent avoir une annotation de type *)
+      let scheme_located =
+       match scheme_opt with
+       | None ->
+         HopixTypes.type_error id_pos
+          "Recursive functions must have type annotations"
+       | Some s -> s
+      in
+      let scheme_pos = Position.position scheme_located in
+      let scheme_value = Position.value scheme_located in
+      (* Vérifier le schéma de type dans l'environnement actuel *)
+      let (Scheme (tvars, func_type) as aty_scheme), env_for_check =
+       check_type_scheme env scheme_pos scheme_value
+      in
+      (id_value, aty_scheme, env_for_check, func_type, pattern, body, id_pos)
+    in
+   
+    (* Extraire toutes les spécifications *)
+    let funspecs = List.map check_and_extract_fundef fundefs in
+   
+    (* Créer l'environnement étendu avec toutes les fonctions (utiliser les
+      schémas rafraîchis pour éviter tout conflit de variables de type) afin
+      de permettre la récursion mutuelle. *)
+    let env_with_functions =
+      List.fold_left
+       (fun acc_env (id_value, aty_scheme, _, _, _, _, _) ->
+         HopixTypes.bind_value id_value aty_scheme acc_env)
+       env funspecs
+    in
+   
+    (* Vérifier le corps de chaque fonction dans l'environnement étendu. Forcer
+      le binding des variables de type rafraîchies pour chaque schéma afin que
+      la vérification du corps voie les bonnes variables de type. *)
+    List.iter
+      (fun (_id, aty_scheme, _env_for_check, _func_type, pattern, body, func_pos) ->
+        let HopixTypes.Scheme (tvars, func_ty) = aty_scheme in
+        (* Ajouter les variables de type nouvellement générées pour la
+          vérification du corps de la fonction *)
+        let env_with_tvars = HopixTypes.bind_type_variables func_pos env_with_functions tvars in
+        (* Déconstruire le type fonctionnel *)
+        let domain, codomain = HopixTypes.destruct_function_type func_pos func_ty in
+        (* Vérifier le pattern (argument(s)) dans l'environnement amélioré *)
+        let env_with_pattern = check_pattern env_with_tvars pattern domain in
+        (* Vérifier le corps de la fonction *)
+        check_expression env_with_pattern body codomain)
+      funspecs;
+   
+    (* Retourner l'environnement avec toutes les fonctions définies *)
+    env_with_functions
+
 
 let synth_definition env = function
   | DefineValue vdef ->
