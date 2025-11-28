@@ -48,6 +48,28 @@ let synth_literal : HopixAST.literal -> HopixTypes.aty = function
   | LString _ -> HopixTypes.hstring 
   | LChar _ -> HopixTypes.hchar  
 
+let instantiate_scheme =
+  let fresh_type_variable =
+    let counter = ref 0 in
+    fun () ->
+      let id = !counter in
+      incr counter;
+      TId (Printf.sprintf "__var%d" id)
+  in
+  fun env pos scheme ty ->
+  let instantiate_with scheme args =
+    try HopixTypes.instantiate_type_scheme scheme args with
+    | HopixTypes.InvalidInstantiation { expected; given; } ->
+      invalid_instantiation pos given expected
+  in
+  match ty with
+  | Some tys ->
+    let args = List.map (HopixTypes.internalize_ty env) tys in
+    instantiate_with scheme args
+  | None ->
+    let HopixTypes.Scheme (ts, _) = scheme in
+    let args = List.map (fun _ -> HopixTypes.ATyVar (fresh_type_variable ())) ts in
+    instantiate_with scheme args
 
 let rec check_pattern :
           HopixTypes.typing_environment ->
@@ -168,7 +190,67 @@ let rec synth_expression :
       HopixAST.expression Position.located ->
       HopixTypes.aty
   = fun env Position.{ value = e; position = pos; } ->
-  failwith "synth_expression"
+    match e with
+  | Literal lit ->
+    synth_literal (Position.value lit)
+  | Variable (id , ty) ->
+    let id = Position.value id in
+    let scheme = HopixTypes.lookup_type_scheme_of_identifier pos id env in
+    instantiate_scheme env pos scheme ty
+  | Tagged (Position.{ value = constructor_id; position = constructor_pos }, ty_list, expr_list) ->
+      let scheme =
+        HopixTypes.lookup_type_scheme_of_constructor constructor_pos constructor_id env
+      in
+      let constructor_type = instantiate_scheme env constructor_pos scheme ty_list in
+      let arg_types, result_type =
+        HopixTypes.destruct_function_type_maximally pos constructor_type
+      in
+      if List.length arg_types <> List.length expr_list then
+        HopixTypes.type_error pos
+          (Printf.sprintf "Constructor %s expects %d arguments"
+             (match constructor_id with KId name -> name)
+             (List.length arg_types));
+      List.iter2 (fun expr ty -> check_expression env expr ty) expr_list arg_types;
+      result_type
+    
+  | Record (fields, ty_list) ->
+    failwith "synth_expression Record"
+  | Field (expr, label, ty_list) ->
+    failwith "synth_expression Field"
+  | Tuple exprs ->
+    failwith "synth_expression Tuple"
+  | Sequence exprs ->
+    failwith "synth_expression Sequence"
+  | Define (value_definition, body) ->
+    failwith "synth_expression Define"
+  | Fun (function_definition) ->
+    failwith "synth_expression Fun"
+  | Apply (func_expr, arg_expr) ->
+    let func_type = synth_expression env func_expr in
+    let domain, codomain = HopixTypes.destruct_function_type pos func_type in
+    check_expression env arg_expr domain;
+    codomain
+  | Ref expr ->
+    let ty = synth_expression env expr in
+    HopixTypes.href ty
+  | Assign (reference, value_expr) ->
+    let reference_type = synth_expression env reference in
+    let ty = HopixTypes.destruct_reference_type pos reference_type in
+    check_expression env value_expr ty;
+    HopixTypes.hunit
+  | Read reference ->
+    let reference_type = synth_expression env reference in
+    HopixTypes.destruct_reference_type pos reference_type
+  | Case (expr, branches) ->
+    failwith "synth_expression Case"
+  | IfThenElse (cond_expr, then_expr, else_expr) ->
+    failwith "synth_expression IfThenElse"
+  | While (cond_expr, body) ->
+    failwith "synth_expression While"
+  | For (identifier, start_expr, end_expr, body) ->
+    failwith "synth_expression For"
+  | TypeAnnotation (expr, annotation) ->
+    failwith "synth_expression TypeAnnotation"
 
 and check_expression :
       HopixTypes.typing_environment ->
@@ -176,7 +258,7 @@ and check_expression :
       HopixTypes.aty ->
       unit
   = fun env (Position.{ value = e; position = pos; } as exp) expected ->
-  let ensure_expected given =
+  let expected_type given =
     check_equal_types pos ~expected ~given
   in
   let check_expected_is_unit () =
@@ -185,7 +267,7 @@ and check_expression :
   match e with
   | Literal lit ->
     let given = synth_literal (Position.value lit) in
-    ensure_expected given
+    expected_type given
 
   | Tuple exprs ->
     let component_types = HopixTypes.destruct_product_type pos expected in
@@ -225,11 +307,11 @@ and check_expression :
   | Read reference ->
     check_expression env reference (HopixTypes.href expected)
 
-  | Case (scrutinee, branches) ->
+  | Case (expr, branches) ->
     if branches = [] then
       failwith "no branches in Case expressions"
     else 
-      let scrutinee_type = synth_expression env scrutinee in
+      let scrutinee_type = synth_expression env expr in
       let check_branch branch =
       let Branch (pattern, branch_expression) = Position.value branch in
       let env' = check_pattern env pattern scrutinee_type in
@@ -261,13 +343,12 @@ and check_expression :
 
   | TypeAnnotation (expr, annotation) ->
     let annotated = HopixTypes.internalize_ty env annotation in
-    ensure_expected annotated;
+    expected_type annotated;
     check_expression env expr annotated
 
   | _ ->
-    failwith "synth_expression"
-     (* let given = synth_expression env exp in
-     ensure_expected given *)
+     let given = synth_expression env exp in
+     expected_type given 
 
 and check_value_definition :
       HopixTypes.typing_environment ->
@@ -276,21 +357,21 @@ and check_value_definition :
   = fun env def ->
   match def with
   | SimpleValue (id, scheme_opt, expression) ->
-     let id = Position.value id in
-     begin match scheme_opt with
-     | None ->
-        let ty = synth_expression env expression in
-        let scheme = HopixTypes.generalize_type env ty in
-        HopixTypes.bind_value id scheme env
-     | Some scheme_located ->
-        let scheme_pos = Position.position scheme_located in
-        let scheme_value = Position.value scheme_located in
-        let ( (Scheme (_, ty) as scheme), env_for_check ) =
-         check_type_scheme env scheme_pos scheme_value
-        in
-        check_expression env_for_check expression ty;
-        HopixTypes.bind_value id scheme env
-     end
+    let id = Position.value id in
+    begin match scheme_opt with
+    | None ->
+      let ty = synth_expression env expression in
+      let scheme = HopixTypes.generalize_type env ty in
+      HopixTypes.bind_value id scheme env
+    | Some scheme_located ->
+      let scheme_pos = Position.position scheme_located in
+      let scheme_value = Position.value scheme_located in
+      let ( (Scheme (_, ty) as scheme), env_for_check ) =
+        check_type_scheme env scheme_pos scheme_value
+      in
+      check_expression env_for_check expression ty;
+      HopixTypes.bind_value id scheme env
+    end
   | RecFunctions _ ->
      failwith "check_value_definition RecFunctions"
 
