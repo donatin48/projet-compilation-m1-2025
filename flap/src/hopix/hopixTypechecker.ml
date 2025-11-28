@@ -48,14 +48,14 @@ let synth_literal : HopixAST.literal -> HopixTypes.aty = function
   | LString _ -> HopixTypes.hstring 
   | LChar _ -> HopixTypes.hchar  
 
+let fresh_type_variable =
+  let counter = ref 0 in
+  fun () ->
+    let id = !counter in
+    incr counter;
+    TId (Printf.sprintf "__ty%d" id)
+
 let instantiate_scheme =
-  let fresh_type_variable =
-    let counter = ref 0 in
-    fun () ->
-      let id = !counter in
-      incr counter;
-      TId (Printf.sprintf "__var%d" id)
-  in
   fun env pos scheme ty ->
   let instantiate_with scheme args =
     try HopixTypes.instantiate_type_scheme scheme args with
@@ -218,13 +218,25 @@ let rec synth_expression :
   | Field (expr, label, ty_list) ->
     failwith "synth_expression Field"
   | Tuple exprs ->
-    failwith "synth_expression Tuple"
+      let component_types = List.map (synth_expression env) exprs in
+      HopixTypes.hprod component_types
   | Sequence exprs ->
-    failwith "synth_expression Sequence"
-  | Define (value_definition, body) ->
+      let rec synth_sequence = function
+        | [] ->
+            failwith "empty sequence"
+        | [last] ->
+            synth_expression env last
+        | head :: tail ->
+            check_expression env head HopixTypes.hunit;
+            synth_sequence tail
+      in
+      synth_sequence exprs
+  | Define _ ->
     failwith "synth_expression Define"
-  | Fun (function_definition) ->
-    failwith "synth_expression Fun"
+  | Fun (FunctionDefinition (pattern, body)) ->
+      let param_type, env' = synth_pattern env pattern in
+      let body_type = synth_expression env' body in
+      HopixTypes.ATyArrow (param_type, body_type)
   | Apply (func_expr, arg_expr) ->
     let func_type = synth_expression env func_expr in
     let domain, codomain = HopixTypes.destruct_function_type pos func_type in
@@ -244,13 +256,30 @@ let rec synth_expression :
   | Case (expr, branches) ->
     failwith "synth_expression Case"
   | IfThenElse (cond_expr, then_expr, else_expr) ->
-    failwith "synth_expression IfThenElse"
+      check_expression env cond_expr HopixTypes.hbool;
+      let then_type = synth_expression env then_expr in
+      let else_type = synth_expression env else_expr in
+      check_equal_types pos ~expected:then_type ~given:else_type;
+      then_type
   | While (cond_expr, body) ->
-    failwith "synth_expression While"
+      check_expression env cond_expr HopixTypes.hbool;
+      check_expression env body HopixTypes.hunit;
+      HopixTypes.hunit
   | For (identifier, start_expr, end_expr, body) ->
-    failwith "synth_expression For"
+      check_expression env start_expr HopixTypes.hint;
+      check_expression env end_expr HopixTypes.hint;
+      let env' =
+        HopixTypes.bind_value
+          (Position.value identifier)
+          (HopixTypes.monomorphic_type_scheme HopixTypes.hint)
+          env
+      in
+      check_expression env' body HopixTypes.hunit;
+      HopixTypes.hunit
   | TypeAnnotation (expr, annotation) ->
-    failwith "synth_expression TypeAnnotation"
+      let annotated = HopixTypes.internalize_ty env annotation in
+      check_expression env expr annotated;
+      annotated
 
 and check_expression :
       HopixTypes.typing_environment ->
