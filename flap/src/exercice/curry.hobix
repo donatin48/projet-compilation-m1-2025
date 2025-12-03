@@ -1,0 +1,8 @@
+fun curry (f) = 
+    \(x) => \(y) => f(x,y)
+
+fun add (x,y) = x+y
+
+val t = curry (add)
+
+val p = t(50) (50)

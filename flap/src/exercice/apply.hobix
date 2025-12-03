@@ -1,0 +1,7 @@
+fun apply (f ,x ) = f (x)
+
+fun fact (x) = 
+    if x <=? 1 then  1
+    else x * fact (x-1) fi
+
+val p = apply (fact,10)
