@@ -132,9 +132,15 @@ let free_variables =
     | S.Variable x ->
        M.singleton x
     | S.While (cond, e) ->
-       failwith "free_variables S.While"
+       unions fvs [cond; e]
     | S.Define (vd, a) ->
-       failwith "free_variables S.Define"
+      begin
+        match vd with
+          | S.SimpleValue (x, e) ->
+             M.remove x (unions fvs [e; a])
+          | S.RecFunctions r ->
+             failwith "free_variables S.Define RecFunctions"
+      end
     | S.ReadBlock (a, b) ->
        unions fvs [a; b]
     | S.Apply (a, b) ->
