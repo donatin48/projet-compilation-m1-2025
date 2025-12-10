@@ -139,7 +139,9 @@ let free_variables =
           | S.SimpleValue (x, e) ->
              M.remove x (unions fvs [e; a])
           | S.RecFunctions r ->
-             failwith "free_variables S.Define RecFunctions"
+              let xs = List.map fst r in
+              List.fold_left (fun acc x -> M.remove x acc)
+                (unions fvs ( List.map snd r)) xs
       end
     | S.ReadBlock (a, b) ->
        unions fvs [a; b]
@@ -150,7 +152,7 @@ let free_variables =
     | S.AllocateBlock a ->
        fvs a
     | S.Fun (xs, e) ->
-       failwith "free_variables S.Fun"
+      List.fold_left (fun acc x -> M.remove x acc) (fvs e) xs
     | S.Switch (a, b, c) ->
        let c = match c with None -> [] | Some c -> [c] in
        unions fvs (a :: ExtStd.Array.present_to_list b @ c)
