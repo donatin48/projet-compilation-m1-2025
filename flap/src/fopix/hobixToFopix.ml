@@ -140,8 +140,8 @@ let free_variables =
              M.remove x (unions fvs [e; a])
           | S.RecFunctions r ->
               let xs = List.map fst r in
-              List.fold_left (fun acc x -> M.remove x acc)
-                (unions fvs ( List.map snd r)) xs
+              let body = unions fvs (a :: List.map snd r) in
+              List.fold_left (fun acc x -> M.remove x acc) body xs
       end
     | S.ReadBlock (a, b) ->
        unions fvs [a; b]
@@ -227,6 +227,31 @@ let translate (p : S.t) env =
 
   and define_recursive_functions rdefs =
        failwith "define_recursive_functions"
+       
+  and bind_parameters params =
+    List.fold_left
+      (fun bindings param -> Dict.insert param (T.Variable (identifier param)) bindings)
+      Dict.empty params
+
+  and bind_free_variables new_var free_vars dict =
+    let add_binding (offset, dict_bind) free_var_id =
+      let captured_value = read_block (T.Variable new_var) (lint (offset + 1)) in
+      (* pour chaque variable libre on insert un acces a un bloc *)
+      (offset + 1, Dict.insert free_var_id captured_value dict_bind)
+    in
+    (* on commence a 0 *)
+    let _, result = List.fold_left add_binding (0, dict) free_vars in
+    result
+
+  and allocate_closure f_id captured_values =
+    let size = 1 + List.length captured_values in
+    define (allocate_block (lint size)) (fun x ->
+        let writes =
+          write_block (T.Variable x) (lint 0) (T.Literal (T.LFun f_id)) ::
+          List.mapi (fun i v -> write_block (T.Variable x) (lint (i + 1)) v)
+            captured_values
+        in
+        seqs (writes @ [T.Variable x]))
   and expression env = function
     | S.Literal l ->
       [], T.Literal (literal l)
@@ -242,9 +267,22 @@ let translate (p : S.t) env =
       in
       ([], xc)
     | S.Define (vdef, a) ->
-         failwith "expression S.Define"
+      begin
+        match vdef with
+          | S.SimpleValue (x, e) ->
+            let efs, e = expression env e in
+            let env = { env with
+                        vars = Dict.insert x (T.Variable (identifier x)) env.vars }
+            in
+            let afs, a = expression env a in
+            efs @ afs, T.Define (identifier x, e, a)
+          | S.RecFunctions _ ->
+            failwith "expression S.Define (RecFunctions)"
+      end
     | S.Apply (a, bs) ->
-         failwith "expression S.Apply"
+      let afs, a = expression env a in
+      let bfs, bs = expressions env bs in
+      afs @ bfs, T.UnknownFunCall (a, bs)
     | S.IfThenElse (a, b, c) ->
       let afs, a = expression env a in
       let bfs, b = expression env b in
@@ -252,7 +290,31 @@ let translate (p : S.t) env =
       afs @ bfs @ cfs, T.IfThenElse (a, b, c)
 
     | S.Fun (x, e) ->
-         failwith "expression S.Fun"
+      let f_id = make_fresh_function_identifier () in
+      let fresh_var = make_fresh_variable () in
+      let free_vars = free_variables (S.Fun (x, e)) in
+
+      let dict_S_to_T = bind_parameters x in
+      let free_variable_bindings = bind_free_variables fresh_var free_vars dict_S_to_T in
+
+      let env_body = { env with vars = free_variable_bindings } in
+      let bfs, body = expression env_body e in
+
+      let fun_def =
+        T.DefineFunction (f_id, (List.map identifier x) @ [fresh_var], body)
+      in
+
+      let fv_values =
+        List.map
+          (fun v ->
+             match Dict.lookup v env.vars with
+               | None -> T.Variable (identifier v)
+               | Some e -> e)
+          free_vars
+      in
+      let closure = allocate_closure f_id fv_values in
+      bfs @ [fun_def], closure
+      
     | S.AllocateBlock a ->
       let afs, a = expression env a in
       (afs, allocate_block a)
