@@ -244,7 +244,59 @@ let translate (p : S.t) env =
        fs @ List.map (fun (x, e) -> T.DefineValue (x, e)) defs
 
   and define_recursive_functions rdefs =
-       failwith "define_recursive_functions"
+    let names = List.map fst rdefs in
+    let fresh_funs_id = List.map (fun _ -> make_fresh_function_identifier ()) rdefs in
+    let fresh_variables = List.map (fun _ -> make_fresh_variable ()) rdefs in
+
+    let translate_one (name, expr) f_id fresh_var =
+      match expr with
+      | S.Fun (params, body) ->
+        (* variables libres du groupe en retirant les id déja présents *)
+        let free_vars =
+          free_variables expr
+          |> List.filter (fun v -> not (List.exists ((=) v) names))
+        in
+
+        let param_bindings = bind_parameters params in
+        let group_bindings =
+          List.fold_left
+            (fun d n -> Dict.insert n (T.Variable (identifier n)) d)
+            param_bindings names
+        in
+        let free_bindings = bind_free_variables fresh_var free_vars group_bindings in
+        let env_body = { env with vars = free_bindings } in
+        let bfs, body' = expression env_body body in
+
+        let fun_def =
+          T.DefineFunction (f_id, List.map identifier params @ [fresh_var], body')
+        in
+
+        let fv_values =
+          List.map
+            (fun v ->
+               match Dict.lookup v env.vars with
+                 | Some e -> e
+                 | None when is_external v env ->
+                     T.Literal (T.LFun (function_identifier v))
+                 | None -> T.Variable (identifier v))
+            free_vars
+        in
+        let closure = allocate_closure f_id fv_values in
+        (bfs @ [fun_def], (identifier name, closure))
+      | _ ->
+        failwith "define_recursive_functions need a function"
+    in
+    
+    let fun_defs, value_defs =
+      (* on zippe (id de fonction fraiche, param env) avec chaque def (name, expr) puis on translate *)
+      List.map2
+        (fun (name, expr) (f_id, fresh_var) ->
+           translate_one (name, expr) f_id fresh_var)
+        rdefs
+        (List.combine fresh_funs_id fresh_variables)
+      |> List.split
+    in
+    (List.concat fun_defs, value_defs)
        
   and bind_parameters params =
     List.fold_left
@@ -294,8 +346,16 @@ let translate (p : S.t) env =
             in
             let afs, a = expression env a in
             efs @ afs, T.Define (identifier x, e, a)
-          | S.RecFunctions _ ->
-            failwith "expression S.Define (RecFunctions)"
+          | S.RecFunctions fdefs ->
+            let fs, defs = define_recursive_functions fdefs in
+            (* pour chaque fonction récursive on insère une variable dans l'environnement *)
+            let env = { env with
+                        vars = List.fold_left
+                          (fun d (id, _) -> Dict.insert id (T.Variable (identifier id)) d)
+                          env.vars fdefs }
+            in
+            let afs, a = expression env a in
+            fs @ afs, defines defs a
       end
     | S.Apply (a, bs) ->
       let afs, a' = expression env a in
