@@ -192,6 +192,24 @@ let initial_environment () =
 let bind_external id n env =
   { env with externals = Dict.insert id n env.externals }
 
+let default_externals = [
+  ("+", 2); ("`+`", 2);
+  ("-", 2); ("`-`", 2);
+  ("*", 2); ("`*`", 2);
+  ("/", 2); ("`/`", 2);
+  ("`=?`", 2); ("`<?`", 2); ("`>?`", 2);
+  ("`>=?`", 2); ("`<=?`", 2);
+  ("`||`", 2); ("`&&`", 2);
+  ("print_int", 1); ("print_string", 1);
+  ("equal_string", 2); ("equal_char", 2);
+  ("true", 0); ("false", 0); ("nothing", 0);
+]
+
+let initial_environment () =
+  List.fold_left
+    (fun env (name, arity) -> bind_external (HobixAST.Id name) arity env)
+    { vars = Dict.empty; externals = Dict.empty }
+    default_externals
 let is_external id env =
   Dict.lookup id env.externals <> None
 
@@ -280,9 +298,18 @@ let translate (p : S.t) env =
             failwith "expression S.Define (RecFunctions)"
       end
     | S.Apply (a, bs) ->
-      let afs, a = expression env a in
-      let bfs, bs = expressions env bs in
-      afs @ bfs, T.UnknownFunCall (a, bs)
+      let afs, a' = expression env a in
+      let bfs, bs' = expressions env bs in
+      (match a with
+       | S.Variable x when is_external x env ->
+          afs @ bfs, T.FunCall (function_identifier x, bs')
+       | _ ->
+          let call =
+            define a' (fun closv ->
+            let code_ptr = read_block (T.Variable closv) (lint 0) in
+            T.UnknownFunCall (code_ptr, bs' @ [T.Variable closv]))
+          in
+          afs @ bfs, call)
     | S.IfThenElse (a, b, c) ->
       let afs, a = expression env a in
       let bfs, b = expression env b in
@@ -308,8 +335,10 @@ let translate (p : S.t) env =
         List.map
           (fun v ->
              match Dict.lookup v env.vars with
-               | None -> T.Variable (identifier v)
-               | Some e -> e)
+               | Some e -> e
+               | None when is_external v env ->
+                   T.Literal (T.LFun (function_identifier v))
+               | None -> T.Variable (identifier v))
           free_vars
       in
       let closure = allocate_closure f_id fv_values in
