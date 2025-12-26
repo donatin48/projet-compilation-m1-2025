@@ -1,0 +1,25 @@
+def add_eight_int_(n1, n2, n3, n4, n5, n6, n7, n8)
+local s12, s34, s56, s78, s1234, s5678:
+
+s12 <- add n1, n2;
+s34 <- add n3, n4;
+s56 <- add n5, n6;
+s78 <- add n7, n8;
+
+s1234 <- add s12, s34;
+s5678 <- add s56, s78;
+%rax <- add s1234, s5678;
+
+ret;
+
+end
+
+globals ()
+
+add_eight_int_(1, 2, 3, 4, 5, 6, 7, 8);
+
+%rdi <- copy %rax;
+observe_int();
+ret;
+
+end

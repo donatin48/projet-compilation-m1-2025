@@ -1,0 +1,28 @@
+def fact(n)
+local n1:
+
+entry:
+	jumpif eq n, 0 -> base, loop;
+
+base:
+	%rax <- copy 1;
+	ret;
+
+loop:
+	n1 <- sub n, 1;
+	fact(n1);
+	%rax <- mul n, %rax;
+	ret;
+
+end
+
+globals (x)
+
+fact(5);
+x <- copy %rax;
+
+%rdi <- copy x;
+observe_int();
+ret;
+
+end
