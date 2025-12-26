@@ -1,0 +1,30 @@
+def fact(n)
+local acc, i:
+
+acc <- copy 1;
+i <- copy n;
+
+loop:
+	jumpif eq i, 0 -> done, body;
+
+body:
+	acc <- mul acc, i;
+	i <- sub i, 1;
+	jump loop;
+
+done:
+	%rax <- copy acc;
+	ret;
+
+end
+
+globals (x)
+
+fact(5);
+x <- copy %rax;
+
+%rdi <- copy x;
+observe_int();
+ret;
+
+end
