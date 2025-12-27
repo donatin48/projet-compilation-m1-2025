@@ -1,20 +1,11 @@
-globals (res)
+globals (acc)
 
-local acc, i:
+acc <- copy 5;
+acc <- mul acc, 4;
+acc <- mul acc, 3;
+acc <- mul acc, 2;
 
-acc <- copy 1;
-i <- copy 5;
+ret;
 
-loop:
-	jumpif eq i, 0 -> done, body;
-
-body:
-	acc <- mul acc, i;
-	i <- sub i, 1;
-	jump loop;
-
-done:
-	res <- copy acc;
-	ret;
 
 end

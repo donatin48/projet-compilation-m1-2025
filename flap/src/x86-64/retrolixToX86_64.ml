@@ -502,34 +502,62 @@ module InstructionSelector : InstructionSelector =
     open T
 
     let mov ~(dst : dst) ~(src : src) =
-      failwith "Students! This is your job!"
+      match dst, src with
+      (* si on a 2 opérandes mémoire on ne peut pas faire le movq en une instruction *)
+      | `Addr _, `Addr _ ->
+        (* on met dans r15 la valeur temporaire *)
+        insns
+          [
+            movq ~src ~dst:scratch;
+            movq ~src:scratch ~dst;
+          ]
+      | _ ->
+         insns [movq ~src ~dst]
 
     let bin ins ~dst ~srcl ~srcr =
-      failwith "Students! This is your job!"
+      (* dst <- srcl (ins) srcr *)
+      (* srcl -> dst *)
+      mov ~src:srcl ~dst
+      @
+      match dst, srcr with
+      | `Addr _, `Addr _ ->
+         insns
+           [
+             movq ~src:srcr ~dst:scratch;
+             ins ~src:scratch ~dst;
+           ]
+      | _ ->
+         insns [ins ~src:srcr ~dst]
 
     let add ~dst ~srcl ~srcr =
-      failwith "Students! This is your job!"
+      failwith "Students! This is your job! add"
 
     let sub ~dst ~srcl ~srcr =
-      failwith "Students! This is your job!"
+      bin subq ~dst ~srcl ~srcr
 
     let mul ~dst ~srcl ~srcr =
-      failwith "Students! This is your job!"
+      match dst with
+      | `Reg _ ->
+        bin imulq ~dst ~srcl ~srcr
+      | `Addr _ ->
+        mov ~dst:scratch ~src:srcl
+        @ insns [imulq ~src:srcr ~dst:scratch]
+        @ mov ~dst ~src:scratch
 
     let div ~dst ~srcl ~srcr =
-      failwith "Students! This is your job!"
+      failwith "Students! This is your job! div"
 
     let andl ~dst ~srcl ~srcr =
-      failwith "Students! This is your job!"
+      failwith "Students! This is your job! andl"
 
     let orl ~dst ~srcl ~srcr =
-      failwith "Students! This is your job!"
+      failwith "Students! This is your job! orl"
 
     let conditional_jump ~cc ~srcl ~srcr ~ll ~lr =
-      failwith "Students! This is your job!"
+      failwith "Students! This is your job! conditional_jump"
 
     let switch ?default ~discriminant ~cases () =
-      failwith "Students! This is your job!"
+      failwith "Students! This is your job! switch"
 
   end
 
@@ -563,7 +591,11 @@ module FrameManager(IS : InstructionSelector) : FrameManager =
       { param_count = 0; locals_space = 0; stack_map = S.IdMap.empty; }
 
     let location_of fd id =
-      failwith "Students! This is your job!"
+      (* de la valeur de rip a l'id *)
+      T.addr
+        ~offset:(T.Lab (data_label_of_global id))
+        ~base:X86_64_Architecture.RIP
+        ()
 
     let function_prologue fd =
       (* Student! Implement me! *)
