@@ -39,3 +39,4 @@ flap.opam
 *.exe
 *.html
 *.out
+*.elf

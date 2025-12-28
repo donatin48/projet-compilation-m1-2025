@@ -605,8 +605,39 @@ module FrameManager(IS : InstructionSelector) : FrameManager =
       (* Student! Implement me! *)
       []
 
+    (* val call :
+      frame_descriptor ->
+      kind:[ `Normal | `Tail ] ->
+      f:T.src ->
+      args:T.src list ->
+      T.line list *)
     let call fd ~kind ~f ~args =
-      failwith "Students! This is your job!"
+      let open T in
+      let args_length = List.length args in
+      let need_align = (args_length mod 2 = 0) in
+      let push_align =
+        if need_align then
+          insns [pushq ~src:(liti 111111)] 
+        else
+          []
+      in
+      let prologue =
+        (* on push de droite a gauche *)
+        List.fold_right
+          (fun src acc -> insns [pushq ~src] @ acc)
+          (List.rev args)
+          []
+      in
+      let epilogue =
+        (let bytes_to_pop = 8 * (args_length + if need_align then 1 else 0) in
+        if bytes_to_pop = 0 then []
+        (* on désalloue en augmentant rsp *)
+        else insns [addq ~src:(`Imm (Lit (Int64.of_int bytes_to_pop))) ~dst:rsp])
+      in
+      push_align
+      @ prologue
+      @ insns [calldi ~tgt:f]
+      @ epilogue
 
   end
 

@@ -24,7 +24,4 @@ main:
 	movq acc(%rip), %r15
 	imulq $2, %r15
 	movq %r15, acc(%rip)
-	movq acc(%rip), %r15
-	imulq $1, %r15
-	movq %r15, acc(%rip)
 	ret

@@ -1,0 +1,7 @@
+{
+    "source": "06-call-function.retrolix",
+    "arguments" : ["-s", "retrolix", "-t", "elf", "-r", "true", "--verbose-eval", "true", "--include-dir", "runtime"],
+    "exitcode": 0,
+    "expectation": ["Expect", {}],
+    "tags": []
+}
