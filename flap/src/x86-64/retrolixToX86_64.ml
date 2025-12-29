@@ -540,7 +540,7 @@ module InstructionSelector : InstructionSelector =
            insns [ins ~src:srcr ~dst]
 
     let add ~dst ~srcl ~srcr =
-      failwith "Students! This is your job! add"
+      bin addq ~dst ~srcl ~srcr
 
     let sub ~dst ~srcl ~srcr =
       bin subq ~dst ~srcl ~srcr
@@ -552,10 +552,10 @@ module InstructionSelector : InstructionSelector =
       failwith "Students! This is your job! div"
 
     let andl ~dst ~srcl ~srcr =
-      failwith "Students! This is your job! andl"
+      bin andq ~dst ~srcl ~srcr
 
     let orl ~dst ~srcl ~srcr =
-      failwith "Students! This is your job! orl"
+      bin orq ~dst ~srcl ~srcr
 
     let conditional_jump ~cc ~srcl ~srcr ~ll ~lr =
       failwith "Students! This is your job! conditional_jump"
