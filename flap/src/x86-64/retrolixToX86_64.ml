@@ -549,7 +549,24 @@ module InstructionSelector : InstructionSelector =
       bin ~dst_must_be_reg:true imulq ~dst ~srcl ~srcr
 
     let div ~dst ~srcl ~srcr =
-      failwith "Students! This is your job! div"
+      (* idivq divise (rdx:rax) par srcr 
+      et met le quotient dans rax et le reste dans rdx*)
+      let rax = `Reg X86_64_Architecture.RAX in
+      let divisor_mov, divisor =
+        match srcr with
+        | `Imm _ ->
+          (* idivq ne prend pas d'immédiat donc on le met dans un registre temporaire *)
+          mov ~dst:scratch ~src:srcr,
+          scratch
+        | _ ->
+          [],
+          srcr
+      in
+      mov ~dst:rax ~src:srcl
+      @ insns [cqto] (* extension de bits de rax dans rdx *)
+      @ divisor_mov
+      @ insns [idivq ~src:divisor]
+      @ mov ~dst ~src:rax
 
     let andl ~dst ~srcl ~srcr =
       bin andq ~dst ~srcl ~srcr
@@ -558,10 +575,42 @@ module InstructionSelector : InstructionSelector =
       bin orq ~dst ~srcl ~srcr
 
     let conditional_jump ~cc ~srcl ~srcr ~ll ~lr =
-      failwith "Students! This is your job! conditional_jump"
+      (* cmpq srcl, srcr met a jour les flags avec (srcr - srcl)
+       *)
+      mov ~dst:scratch ~src:srcl
+      @ insns
+          [
+            cmpq ~src1:srcr ~src2:scratch;
+            (* si la condition est vraie jump vers ll sinon jump vers lr *)
+            jccl ~cc ~tgt:ll;
+            jmpl ~tgt:lr; (* saut inconditionnel *)
+          ]
 
     let switch ?default ~discriminant ~cases () =
-      failwith "Students! This is your job! switch"
+      (* comparaisons en chaines
+         si default est présent on y saute si aucun cas ne match *)
+      let case_count = Array.length cases in
+      let mov_reg = mov ~dst:scratch ~src:discriminant in
+      let rec gen i acc =
+        if i = case_count then
+          acc
+        else
+          let cmp_and_jump =
+            insns
+              [
+                cmpq ~src1:(liti i) ~src2:scratch;
+                jccl ~cc:E ~tgt:cases.(i);
+              ]
+          in
+          gen (i + 1) (acc @ cmp_and_jump)
+      in
+      let body = gen 0 [] in
+      let default_jump =
+        match default with
+        | None -> []
+        | Some l -> insns [jmpl ~tgt:l]
+      in
+      mov_reg @ body @ default_jump
 
   end
 
