@@ -229,12 +229,12 @@ module type FrameManager =
     (** [call fd ~kind ~f ~args] generates the x86-64 assembly listing to setup
         a call to the function at [f], with arguments [args], with [kind]
         specifying whether this should be a normal or tail call.  *)
-    val call :
-      frame_descriptor ->
-      kind:[ `Normal | `Tail ] ->
-      f:T.src ->
-      args:T.src list ->
-      T.line list
+      val call :
+        frame_descriptor ->
+        kind:[ `Normal | `Tail ] ->
+        f:T.src ->
+        args:T.src list ->
+        T.line list
   end
 
 (** {2 Code generator} *)
@@ -514,20 +514,30 @@ module InstructionSelector : InstructionSelector =
       | _ ->
          insns [movq ~src ~dst]
 
-    let bin ins ~dst ~srcl ~srcr =
+    let bin ?(dst_must_be_reg = false) ins ~dst ~srcl ~srcr =
       (* dst <- srcl (ins) srcr *)
-      (* srcl -> dst *)
-      mov ~src:srcl ~dst
-      @
-      match dst, srcr with
-      | `Addr _, `Addr _ ->
-         insns
-           [
-             movq ~src:srcr ~dst:scratch;
-             ins ~src:scratch ~dst;
-           ]
-      | _ ->
-         insns [ins ~src:srcr ~dst]
+      if dst_must_be_reg then
+        match dst with
+        | `Reg _ ->
+          mov ~src:srcl ~dst
+          @ insns [ins ~src:srcr ~dst]
+        | `Addr _ ->
+          mov ~dst:scratch ~src:srcl
+          @ insns [ins ~src:srcr ~dst:scratch]
+          @ mov ~dst ~src:scratch
+      else
+        (* srcl -> dst *)
+        mov ~src:srcl ~dst
+        @
+        match dst, srcr with
+        | `Addr _, `Addr _ ->
+           insns
+             [
+               movq ~src:srcr ~dst:scratch;
+               ins ~src:scratch ~dst;
+             ]
+        | _ ->
+           insns [ins ~src:srcr ~dst]
 
     let add ~dst ~srcl ~srcr =
       failwith "Students! This is your job! add"
@@ -536,13 +546,7 @@ module InstructionSelector : InstructionSelector =
       bin subq ~dst ~srcl ~srcr
 
     let mul ~dst ~srcl ~srcr =
-      match dst with
-      | `Reg _ ->
-        bin imulq ~dst ~srcl ~srcr
-      | `Addr _ ->
-        mov ~dst:scratch ~src:srcl
-        @ insns [imulq ~src:srcr ~dst:scratch]
-        @ mov ~dst ~src:scratch
+      bin ~dst_must_be_reg:true imulq ~dst ~srcl ~srcr
 
     let div ~dst ~srcl ~srcr =
       failwith "Students! This is your job! div"
@@ -587,23 +591,133 @@ module FrameManager(IS : InstructionSelector) : FrameManager =
       + fd.locals_space
 
     let frame_descriptor ~params ~locals =
-      (* Student! Implement me! *)
-      { param_count = 0; locals_space = 0; stack_map = S.IdMap.empty; }
+      let bytes = Mint.size_in_bytes in
+      let param_count = List.length params in
+      let regs = X86_64_Architecture.argument_passing_registers in
+      (* combien de paramètres sont passés par les registres 
+      (si >6 paramètres alors c'est 6 registres + stack) *)
+      let reg_param_count = min param_count (List.length regs) in
+      let local_count = List.length locals in
+      let bytes_needed = (reg_param_count + local_count) * bytes in
+      let locals_space =
+        (* si on a pas de paramètres ni de variables locales, pas besoin 
+           de place dans la pile *)
+        if param_count = 0 && local_count = 0 then
+          0
+        else if bytes_needed = 0 then
+          0
+        (* si %rsp mod 16 = 0 alors on rajoute 8 octets (var bytes ici) *)
+        else if bytes_needed mod 16 = 0 then
+          bytes_needed + bytes
+        else
+          bytes_needed
+      in
+      let stack_map =
+        let add_offset map id off = S.IdMap.add id off map in
+
+        (* Paramètres passés par registres -> offsets négatifs.
+           Paramètres au-delà des registres -> offsets positifs 
+           (déjà sur la pile passé par l'appelant). *)
+        let indexed_params = List.mapi (fun i id -> (i, id)) params in
+        let map_after_params =
+          List.fold_left
+            (fun acc (i, id) ->
+              if i < reg_param_count then
+                (* paramètre passé par registre (i < 6):
+                   on le met dans la map *)
+                add_offset acc id (Mint.of_int (-bytes * (i + 1)))
+              else if i >= List.length regs then
+                (* paramètre passé sur la pile (i >= 6):
+                   on met un offset positif car il est déjà sur la pile *)
+                let j = i - List.length regs in
+                add_offset acc id (Mint.of_int (16 + (j * bytes)))
+              else
+                acc)
+            S.IdMap.empty
+            indexed_params
+        in
+
+        (* on rajoute a la map les variables locales 
+          (placées après les paramètres dans la pile) *)
+        let indexed_locals = List.mapi (fun i id -> (i, id)) locals in
+        List.fold_left
+          (fun acc (i, id) ->
+            add_offset acc id (Mint.of_int (-bytes * (reg_param_count + i + 1))))
+          map_after_params
+          indexed_locals
+      in
+      { param_count; locals_space; stack_map; }
 
     let location_of fd id =
-      (* de la valeur de rip a l'id *)
-      T.addr
-        ~offset:(T.Lab (data_label_of_global id))
-        ~base:X86_64_Architecture.RIP
-        ()
+      match S.IdMap.find_opt id fd.stack_map with
+      | Some off ->
+        (* parametre ou variable locale *)
+         T.addr
+           ~offset:(T.Lit off)
+           ~base:X86_64_Architecture.RBP
+           ()
+      | None ->
+         (* variable globale *)
+         T.addr
+           ~offset:(T.Lab (data_label_of_global id))
+           ~base:X86_64_Architecture.RIP
+           ()
 
+           
     let function_prologue fd =
-      (* Student! Implement me! *)
-      []
+      let open T in
+      if empty_frame fd then
+        []
+      else
+        let push_prologue =
+          insns
+            [
+              pushr ~reg:X86_64_Architecture.RBP;
+              movq ~src:rsp ~dst:rbp;
+            ]
+          @ (* on alloue de la place pour les variables locales sur la pile *) 
+          (if fd.locals_space = 0
+             then []
+             else insns [subq ~src:(`Imm (Lit (Mint.of_int fd.locals_space))) ~dst:rsp])
+        in
+        let mov_reg =
+          let regs = X86_64_Architecture.argument_passing_registers in
+          let reg_param_count = min fd.param_count (List.length regs) in
+          let bindings = S.IdMap.bindings fd.stack_map in
+          let id_for_param_index i =
+            let offset = Mint.of_int (-Mint.size_in_bytes * (i + 1)) in
+            let rec find x =
+              match x with
+              | [] ->
+                failwith "identifier non trouvé"
+              | (id, o) :: xs -> if o = offset then id else find xs
+            in
+            find bindings
+          in
+          let rec gen i acc =
+            if i = reg_param_count then
+              acc
+            else
+              let id = id_for_param_index i in
+              let src = `Reg (List.nth regs i) in
+              let dst = `Addr (location_of fd id) in
+              (* déplacement des paramètres passés par registre vers la pile *)
+              gen (i + 1) (acc @ IS.mov ~dst ~src)
+          in
+          gen 0 []
+        in
+        push_prologue @ mov_reg
 
     let function_epilogue fd =
-      (* Student! Implement me! *)
-      []
+      let open T in
+      if empty_frame fd then
+        []
+      else
+        insns
+          [
+            movq ~src:rbp ~dst:rsp;
+            popr ~reg:X86_64_Architecture.RBP;
+          ]
 
     (* val call :
       frame_descriptor ->
