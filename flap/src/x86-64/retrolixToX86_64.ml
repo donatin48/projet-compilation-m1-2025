@@ -660,6 +660,9 @@ module FrameManager(IS : InstructionSelector) : FrameManager =
       let stack_map =
         let add_offset map id off = S.IdMap.add id off map in
 
+        (* on rajoute les variables locales  
+            paramètres -> offsets positifs (au-dessus de %rbp)
+            variables locales -> offsets négatifs (en-dessous de %rbp) *)
         let indexed_params = List.mapi (fun i id -> (i, id)) params in
         let map_after_params =
           List.fold_left
@@ -668,10 +671,6 @@ module FrameManager(IS : InstructionSelector) : FrameManager =
             S.IdMap.empty
             indexed_params
         in
-
-        (* on rajoute à la map les variables locales.
-           - paramètres: offsets positifs (au-dessus de %rbp)
-           - variables locales: offsets négatifs (en-dessous de %rbp) *)
         let indexed_locals = List.mapi (fun i id -> (i, id)) locals in
         List.fold_left
           (fun acc (i, id) ->
@@ -726,12 +725,6 @@ module FrameManager(IS : InstructionSelector) : FrameManager =
             popr ~reg:X86_64_Architecture.RBP;
           ]
 
-    (* val call :
-      frame_descriptor ->
-      kind:[ `Normal | `Tail ] ->
-      f:T.src ->
-      args:T.src list ->
-      T.line list *)
     let call fd ~kind ~f ~args =
       let open T in
       let args_length = List.length args in
