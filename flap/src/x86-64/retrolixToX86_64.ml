@@ -642,12 +642,8 @@ module FrameManager(IS : InstructionSelector) : FrameManager =
     let frame_descriptor ~params ~locals =
       let bytes = Mint.size_in_bytes in
       let param_count = List.length params in
-      let regs = X86_64_Architecture.argument_passing_registers in
-      (* combien de paramètres sont passés par les registres 
-      (si >6 paramètres alors c'est 6 registres + stack) *)
-      let reg_param_count = min param_count (List.length regs) in
       let local_count = List.length locals in
-      let bytes_needed = (reg_param_count + local_count) * bytes in
+      let bytes_needed = local_count * bytes in
       let locals_space =
         (* si on a pas de paramètres ni de variables locales, pas besoin 
            de place dans la pile *)
@@ -664,34 +660,22 @@ module FrameManager(IS : InstructionSelector) : FrameManager =
       let stack_map =
         let add_offset map id off = S.IdMap.add id off map in
 
-        (* Paramètres passés par registres -> offsets négatifs.
-           Paramètres au-delà des registres -> offsets positifs 
-           (déjà sur la pile passé par l'appelant). *)
         let indexed_params = List.mapi (fun i id -> (i, id)) params in
         let map_after_params =
           List.fold_left
             (fun acc (i, id) ->
-              if i < reg_param_count then
-                (* paramètre passé par registre (i < 6):
-                   on le met dans la map *)
-                add_offset acc id (Mint.of_int (-bytes * (i + 1)))
-              else if i >= List.length regs then
-                (* paramètre passé sur la pile (i >= 6):
-                   on met un offset positif car il est déjà sur la pile *)
-                let j = i - List.length regs in
-                add_offset acc id (Mint.of_int (16 + (j * bytes)))
-              else
-                acc)
+              add_offset acc id (Mint.of_int (16 + (i * bytes))))
             S.IdMap.empty
             indexed_params
         in
 
-        (* on rajoute a la map les variables locales 
-          (placées après les paramètres dans la pile) *)
+        (* on rajoute à la map les variables locales.
+           - paramètres: offsets positifs (au-dessus de %rbp)
+           - variables locales: offsets négatifs (en-dessous de %rbp) *)
         let indexed_locals = List.mapi (fun i id -> (i, id)) locals in
         List.fold_left
           (fun acc (i, id) ->
-            add_offset acc id (Mint.of_int (-bytes * (reg_param_count + i + 1))))
+            add_offset acc id (Mint.of_int (-bytes * (i + 1))))
           map_after_params
           indexed_locals
       in
@@ -729,33 +713,7 @@ module FrameManager(IS : InstructionSelector) : FrameManager =
              then []
              else insns [subq ~src:(`Imm (Lit (Mint.of_int fd.locals_space))) ~dst:rsp])
         in
-        let mov_reg =
-          let regs = X86_64_Architecture.argument_passing_registers in
-          let reg_param_count = min fd.param_count (List.length regs) in
-          let bindings = S.IdMap.bindings fd.stack_map in
-          let id_for_param_index i =
-            let offset = Mint.of_int (-Mint.size_in_bytes * (i + 1)) in
-            let rec find x =
-              match x with
-              | [] ->
-                failwith "identifier non trouvé"
-              | (id, o) :: xs -> if o = offset then id else find xs
-            in
-            find bindings
-          in
-          let rec gen i acc =
-            if i = reg_param_count then
-              acc
-            else
-              let id = id_for_param_index i in
-              let src = `Reg (List.nth regs i) in
-              let dst = `Addr (location_of fd id) in
-              (* déplacement des paramètres passés par registre vers la pile *)
-              gen (i + 1) (acc @ IS.mov ~dst ~src)
-          in
-          gen 0 []
-        in
-        push_prologue @ mov_reg
+        push_prologue
 
     let function_epilogue fd =
       let open T in
@@ -777,30 +735,47 @@ module FrameManager(IS : InstructionSelector) : FrameManager =
     let call fd ~kind ~f ~args =
       let open T in
       let args_length = List.length args in
-      let need_align = (args_length mod 2 = 0) in
+
+      let bytes = Mint.size_in_bytes in
+
+      let qword_count = stack_usage_after_prologue fd / bytes in
+      let need_align = ((qword_count + args_length) mod 2 = 1) in
       let push_align =
         if need_align then
-          insns [pushq ~src:(liti 111111)] 
+          insns [subq ~src:(liti bytes) ~dst:rsp]
         else
           []
       in
-      let prologue =
+      let push_instructions =
         (* on push de droite a gauche *)
-        List.fold_right
-          (fun src acc -> insns [pushq ~src] @ acc)
-          (List.rev args)
-          []
+        let rec push_right_to_left xs =
+          match xs with
+          | [] -> []
+          | x :: xs -> push_right_to_left xs @ insns [pushq ~src:x]
+        in
+        push_right_to_left args
       in
-      let epilogue =
-        (let bytes_to_pop = 8 * (args_length + if need_align then 1 else 0) in
+      let clean_stack =
+        let bytes_to_pop =
+          bytes * args_length
+          + (if need_align then bytes else 0)
+        in
         if bytes_to_pop = 0 then []
-        (* on désalloue en augmentant rsp *)
-        else insns [addq ~src:(`Imm (Lit (Int64.of_int bytes_to_pop))) ~dst:rsp])
+        else insns [addq ~src:(`Imm (Lit (Mint.of_int bytes_to_pop))) ~dst:rsp]
       in
-      push_align
-      @ prologue
-      @ insns [calldi ~tgt:f]
-      @ epilogue
+      match kind with
+      | `Normal ->
+        push_align
+        @ push_instructions
+        @ insns [calldi ~tgt:f]
+        @ clean_stack
+      | `Tail ->
+        push_align
+        @ push_instructions
+        @ insns [calldi ~tgt:f]
+        @ clean_stack
+        @ function_epilogue fd
+        @ insns [T.Ret]
 
   end
 

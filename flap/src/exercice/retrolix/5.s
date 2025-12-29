@@ -17,16 +17,16 @@ main:
 	movq $4, %rcx
 	movq $5, %r8
 	movq $6, %r9
-	pushq $111111
+	subq $8, %rsp
 	pushq $8
 	pushq $7
 	call add_eight_int
 	addq $24, %rsp
 	movq %rax, %rdi
-	pushq $111111
+	subq $8, %rsp
 	call observe_int
 	addq $8, %rsp
 	movq $0, %rdi
-	pushq $111111
+	subq $8, %rsp
 	call exit
 	addq $8, %rsp

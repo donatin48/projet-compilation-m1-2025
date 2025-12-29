@@ -31,7 +31,8 @@ loop:
 	movq -8(%rbp), %r15
 	movq %r15, -16(%rbp)
 	subq $1, -16(%rbp)
-	pushq -16(%rbp)
+	movq -16(%rbp), %rdi
+	subq $8, %rsp
 	call fact
 	addq $8, %rsp
 	movq -8(%rbp), %rax
@@ -42,12 +43,13 @@ loop:
 .p2align 3, 144
 .I_154575915:
 	/* Initializer for x. */
-	pushq $5
+	movq $5, %rdi
+	subq $8, %rsp
 	call fact
 	addq $8, %rsp
 	movq %rax, x(%rip)
 	movq x(%rip), %rdi
-	pushq $111111
+	subq $8, %rsp
 	call observe_int
 	addq $8, %rsp
 	ret

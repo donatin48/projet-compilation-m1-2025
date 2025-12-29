@@ -12,7 +12,7 @@ main:
 .I_129913994:
 	/* Initializer for . */
 	movq $42, %rdi
-	pushq $111111
+	subq $8, %rsp
 	call observe_int
 	addq $8, %rsp
 	ret

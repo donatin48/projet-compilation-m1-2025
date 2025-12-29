@@ -42,12 +42,13 @@ done:
 .p2align 3, 144
 .I_154575915:
 	/* Initializer for x. */
-	pushq $5
+	movq $5, %rdi
+	subq $8, %rsp
 	call fact
 	addq $8, %rsp
 	movq %rax, x(%rip)
 	movq x(%rip), %rdi
-	pushq $111111
+	subq $8, %rsp
 	call observe_int
 	addq $8, %rsp
 	ret
